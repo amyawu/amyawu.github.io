@@ -5,4 +5,4 @@ inline: true
 related_posts: false
 ---
 
-Accepted a Spring 2026 internship at Berkeley Lab! :party:
+Accepted a Spring 2026 internship at Berkeley Lab! :tada:

@@ -58,7 +58,7 @@ search: false
     <span class="meta">Advanced Light Source · 2026–now</span>
   </summary>
   <div class="body">
-    <p>I build 3D magnetic models of the Advanced Light Source's quadrupole and BendA magnets in Radia, mapping their fields for beamline diagnostics. These models support the Advanced Light Source upgrade (<a href="https://als.lbl.gov/als-u/overview/">ALS-U</a>).</p>
+    <p>I build 3D magnetic models of the Advanced Light Source's quadrupole and BendA magnets in Radia, mapping their fields for beamline diagnostics. These models support the Advanced Light Source upgrade (<a href="https://als.lbl.gov/als-u/overview/">ALS-U</a>). A publication on this work is in progress.</p>
   </div>
 </details>
 

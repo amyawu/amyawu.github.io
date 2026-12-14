@@ -2,6 +2,8 @@
   type: list
   contents:
     - I design <strong>autonomous AI systems for scientific discovery</strong> — experimental design and workflows for national user facilities. My work spans <strong>large language models &amp; agentic AI</strong>, <strong>computer vision</strong>, <strong>materials machine learning</strong>, and <strong>mixed-methods CS-education</strong> research.
+    - My research statement centers on <strong>user reliability for hardware&ndash;software tools</strong>, with a focus on making them both <strong>fast</strong> and <strong>accurate</strong>.
+    - Seeking a <strong>PhD position starting Fall 2027</strong>.
 
 - title: Education
   type: time_table
@@ -32,6 +34,10 @@
       institution: T. Hellert, A. Wu, A. Sulc, C. Tennant, G. Martino, H. Shang, M. Smith &amp; Z. Zhang
       year: IPAC ’26
       maindescription: <em>Manuscript in review, International Particle Accelerator Conference.</em>
+    - title: 3D Magnetostatic Models for ALS-U
+      institution: A. Wu et al.
+      year: In prep.
+      maindescription: <em>Publication in progress · magnetic models supporting the Advanced Light Source upgrade (ALS-U).</em>
     - title: Guided Undergraduate Training for Shark Segmentation (GUTSS)
       institution: A. Wu, M. Cobb, N. Graddy, V. Perez, C. Grant &amp; J. A. M. Waisome
       year: SIGCSE ’24
@@ -47,12 +53,17 @@
 - title: Research Experience
   type: time_table
   contents:
+    - title: Incoming
+      institution: Lawrence Livermore National Laboratory
+      year: Spring 2027
+      location: Livermore, CA
     - title: Research Intern — 3D Magnetics
       institution: Advanced Light Source, Lawrence Berkeley National Laboratory
       year: 2026 – now
       location: Berkeley, CA
       description:
         - Building 3D magnetic models of quadrupole and BendA magnets for beamline diagnostics, supporting the Advanced Light Source upgrade (ALS-U).
+        - Publication in progress.
     - title: Department of Energy Intern — LLMs &amp; Agentic AI
       institution: Advanced Light Source, Lawrence Berkeley National Laboratory
       year: 2026
