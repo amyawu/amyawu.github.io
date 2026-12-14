@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MAGPIE · MAGnetostatic Placement &amp; Interaction Engine</title>
+    <meta
+      name="description"
+      content="An interactive, in-browser simulation of a parametric accelerator magnet: CAD model, mesh, magnetostatic solve and field quality."
+    />
+    <link rel="icon" type="image/svg+xml" href="magpie.svg" />
+    <link rel="stylesheet" href="style.css?v=9" />
+    <script>
+      (function () {
+        var t = localStorage.getItem("theme");
+        var dark = t === "dark" || (t !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+      })();
+    </script>
+  </head>
+  <body>
+    <header class="top">
+      <div>
+        <a class="back" href="../../../demo/">&larr; demo</a>
+        <div class="brand">
+          <svg
+            class="magpie-mark"
+            viewBox="0 0 48 48"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M4.5 15.8 L9.6 12.6 C11 8.8, 16.8 8.2, 19 11.8 C21 15, 24 16.6, 28 19 L44 32.6 L42.4 36.4 L30 28.6 C27 32.2, 20.2 33.2, 15.6 28.6 C12.6 25.6, 11.6 20.6, 10.4 18.2 Z"
+            />
+            <path d="M19 19.6 C23 22.2, 27 23.6, 31 25.2" />
+            <path d="M15.8 23.4 C18 27, 22 28.2, 26.4 27.2" />
+            <path d="M19.4 32.6 L18.4 39.4 M23.6 33 L24 39.4 M13 39.6 L30.6 39.6" />
+            <circle cx="12.6" cy="13.4" r="1.7" fill="currentColor" stroke="none" />
+          </svg>
+          <h1>MAGPIE</h1>
+        </div>
+        <p class="expansion" aria-label="MAGnetostatic Placement and Interaction Engine">
+          <b>MAG</b>netostatic <b>P</b>lacement &amp; <b>I</b>nteraction <b>E</b>ngine &middot; from CAD to field
+        </p>
+        <p class="lede">
+          Shape a magnet, then watch it go through the same steps as a real magnet design: a CAD model, a mesh, a magnetostatic solve, and the field
+          it makes. Everything runs in your browser.
+        </p>
+      </div>
+      <button id="themeBtn" class="icon" title="Toggle light/dark" aria-label="Toggle light or dark theme">&#9680;</button>
+    </header>
+
+    <ol class="pipeline" id="pipeline">
+      <li data-step="cad"><b>1</b> CAD model</li>
+      <li data-step="mesh"><b>2</b> Mesh</li>
+      <li data-step="solve"><b>3</b> Solve</li>
+      <li data-step="field"><b>4</b> Field</li>
+    </ol>
+
+    <main class="layout">
+      <aside class="controls">
+        <div class="types" id="types" role="radiogroup" aria-label="Magnet type"></div>
+        <div id="sliders"></div>
+        <div class="matbox">
+          <label class="row"
+            >Material
+            <select id="mat"></select
+          ></label>
+          <canvas id="cvBH" aria-label="B-H curve of the chosen material"></canvas>
+          <div class="matnote" id="matNote"></div>
+          <label class="check"><input type="checkbox" id="sat" /> Nonlinear iron (saturates)</label>
+        </div>
+        <label class="row"
+          >Mesh
+          <select id="grid">
+            <option value="121">coarse (120&times;120)</option>
+            <option value="161" selected>medium (160&times;160)</option>
+            <option value="241">fine (240&times;240)</option>
+            <option value="321">very fine (320&times;320)</option>
+          </select>
+        </label>
+        <div id="warnings" class="warnings" role="status"></div>
+        <div class="buttons">
+          <button id="resetBtn">Reset</button>
+          <button id="csvBtn">Download CSV</button>
+        </div>
+      </aside>
+
+      <section class="panels">
+        <figure class="panel" data-step="cad">
+          <figcaption>
+            <span><b>1</b> CAD model</span><span class="hint">drag to rotate &middot; scroll to zoom</span>
+          </figcaption>
+          <canvas id="cv3d"></canvas>
+        </figure>
+        <figure class="panel" data-step="mesh">
+          <figcaption>
+            <span><b>2</b> Mesh of the centre cross-section</span><span class="hint" id="meshInfo"></span>
+          </figcaption>
+          <canvas id="cvMesh"></canvas>
+          <div class="legend" id="meshLegend"></div>
+        </figure>
+        <figure class="panel" data-step="field">
+          <figcaption>
+            <span><b>3</b> Field |B| and flux lines</span>
+            <span class="seg" id="viewSeg"
+              ><button data-view="full" class="on">whole magnet</button><button data-view="aperture">aperture</button></span
+            >
+          </figcaption>
+          <div class="stack"><canvas id="cvField"></canvas><canvas id="cvFieldOv" class="ov" aria-hidden="true"></canvas></div>
+          <div class="ovctl">
+            <span>Flux overlay</span>
+            <span class="seg ovSeg" id="ovSeg"
+              ><button data-ov="off">off</button><button data-ov="arrows">arrows</button><button data-ov="flow" class="on">flowing</button></span
+            >
+            <label class="check inline"><input type="checkbox" id="linesChk" checked /> flux lines</label>
+          </div>
+          <div class="readout" id="readout">Hover over the field to read B.</div>
+        </figure>
+        <figure class="panel results" data-step="field">
+          <figcaption>
+            <span><b>4</b> Results</span><span class="hint" id="solveInfo"></span>
+          </figcaption>
+          <div class="stats">
+            <div class="stat">
+              <div class="k" id="kMain">Main field</div>
+              <div class="v" id="sMain">&ndash;</div>
+              <div class="s" id="sIdeal"></div>
+            </div>
+            <div class="stat">
+              <div class="k">Peak |B| in iron</div>
+              <div class="v" id="sPeak">&ndash;</div>
+              <div class="s" id="sSat"></div>
+            </div>
+            <div class="stat">
+              <div class="k">Coil current density</div>
+              <div class="v" id="sJ">&ndash;</div>
+              <div class="s" id="sJs"></div>
+            </div>
+          </div>
+          <div class="minis">
+            <div>
+              <div class="mt" id="midTitle">Field along the midplane</div>
+              <canvas id="cvMid"></canvas>
+            </div>
+            <div>
+              <div class="mt">Field harmonics at 2/3 aperture (units of 10<sup>&minus;4</sup>)</div>
+              <canvas id="cvHarm"></canvas>
+            </div>
+            <div>
+              <div class="mt">Solver convergence</div>
+              <canvas id="cvConv"></canvas>
+            </div>
+          </div>
+        </figure>
+      </section>
+    </main>
+
+    <section class="about">
+      <h2>How it works</h2>
+      <ol>
+        <li>
+          <b>CAD model.</b> The magnet is a set of parametric solids: iron poles and yoke, copper coils with end turns. The pole faces follow the
+          ideal shape for each magnet type (flat for a dipole, a hyperbola for a quadrupole, r&sup3;&nbsp;cos&nbsp;3&theta; for a sextupole).
+        </li>
+        <li>
+          <b>Mesh.</b> The solver works on the cross-section at the centre of the magnet. It is cut into a square grid, and each cell records how much
+          iron and how much coil it holds.
+        </li>
+        <li>
+          <b>Solve.</b> Amp&egrave;re's law for the vector potential, &nabla;&middot;(&nu;&nabla;A) = &minus;&mu;<sub>0</sub>J, becomes one linear
+          equation per grid node, solved with preconditioned conjugate gradients. With saturation on, the iron's permeability depends on the field, so
+          the solver updates it and solves again until the field stops changing.
+        </li>
+        <li>
+          <b>Field.</b> Flux lines are contours of A, with the same amount of flux between neighbouring lines. The harmonics are a Fourier fit of the
+          field on a circle inside the aperture. A perfect quadrupole has only b<sub>2</sub> plus b<sub>6</sub>, b<sub>10</sub>, &hellip;; anything
+          else comes from the geometry or the mesh. Try a finer mesh and watch it shrink.
+        </li>
+      </ol>
+      <p class="fine">
+        The magnet here is made up: a generic textbook design with invented dimensions, not a model of any real or planned machine. It is a 2D
+        teaching model: it has no end fields, and the iron uses a generic textbook-style B&ndash;H curve, not measured data. The &ldquo;ideal&rdquo;
+        value assumes iron of infinite permeability.
+      </p>
+    </section>
+
+    <script src="sim.js?v=9"></script>
+    <script src="ui.js?v=9"></script>
+  </body>
+</html>
