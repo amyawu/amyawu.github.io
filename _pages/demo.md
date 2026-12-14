@@ -82,4 +82,22 @@ search: false
   </div>
 </div>
 
+<div class="demo-card">
+  <div class="head">
+    <h3>MAGPIE <span class="expansion"><b>MAG</b>netostatic <b>P</b>lacement &amp; <b>I</b>nteraction <b>E</b>ngine</span></h3>
+    <span class="meta">Runs in your browser</span>
+  </div>
+  <p>Design a made-up accelerator magnet (a dipole, quadrupole or sextupole) and follow it through the steps of a real magnet simulation:</p>
+  <ul>
+    <li><strong>CAD model:</strong> a 3D model of the iron and coils that you can rotate.</li>
+    <li><strong>Mesh:</strong> the cross-section cut into a grid the solver can work with.</li>
+    <li><strong>Solve:</strong> Amp&egrave;re&rsquo;s law for the magnetic field, including iron that saturates.</li>
+    <li><strong>Field:</strong> flux lines, field strength and field quality (harmonics).</li>
+  </ul>
+  <p>Change the gap, poles, coils or current and the whole chain re-runs in a second or two.</p>
+  <div class="actions">
+    <a class="btn-open" href="{{ '/assets/html/magpie/' | relative_url }}">Open MAGPIE</a>
+  </div>
+</div>
+
 </div>
