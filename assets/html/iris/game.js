@@ -1,0 +1,399 @@
+import {plants, art, thumbnail, sketchKey} from './plants.js';
+import {state, save, backup, restore, plantStudy} from './save.js';
+import {atlas} from './atlas.js';
+import {stage,bloom,hour,care,condition,ready,canWater,water} from './growth.js';
+import {cottage} from './cottage.js';
+import {register,archive,recordSeed,herbarium} from './herbarium.js';
+import {walk, localOnlyEnabled} from './walk.js';
+
+import {bookmarks, references, fictionalStudy, fieldNote} from './field-guide.js';
+import {inspiration} from './heritage.js';
+import {icon, emptyPlot} from './illustrations.js';
+
+const $ = selector => document.querySelector(selector);
+const page = $('#page'), modal = $('dialog'), content = $('dialog section');
+const zones = ['Lark Meadow','Mirror Pond','Alder Grove'];
+const screens = {wander:'Wander', garden:'Garden', journal:'Journal', cottage:'Cottage', settings:'Settings'};
+const title='IRIS · Identify, Record, Illustrate, Sow';
+const names = Object.keys(screens);
+$('nav').innerHTML = names.map(k => `<a href="#${k}">${icon(k)}<span>${screens[k]}</span></a>`).join('');
+$('nav a[href="#journal"]').insertAdjacentHTML('afterend',`<a class="quick-sketch" href="./sketch.html?id=0">${icon('sketch')}Sketch</a>`);
+let route, cleanup, map, live, toastTimer;
+function notify(text) {
+  $('#toast').textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('#toast').textContent = '', 3600);
+}
+function dialog(html) {
+  delete content.dataset.health;
+  content.innerHTML = html;
+  if (!modal.open) modal.showModal();
+  content.querySelector('button,a')?.focus();
+  keys.clear();
+}
+$('.close').onclick = () => modal.close();
+function hash(value) {
+  let h = state.seed;
+  for (const c of value) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+function climate() {
+  const date = new Date(), hour = date.getHours();
+  const day = [date.getFullYear(),date.getMonth()+1,date.getDate()].map(x => String(x).padStart(2,'0')).join('-');
+  const season = ['Winter','Spring','Summer','Autumn'][(Math.floor((date.getMonth()+1)/3)+(state.south?2:0))%4];
+  const weather = live || ['Clear','Mist','Clear','Rain'][hash(day+Math.floor(hour/4))%4];
+  const night = hour < 6 || hour >= 19;
+  return {day,season,weather,night,seed:hash(day),label:`${season} · ${night?'Night':'Day'} · ${weather} (${live?'live':'simulated'})`};
+}
+const known = () => Object.keys(state.entries).map(Number);
+function receive(i) {
+  const e = state.entries[i] ??= {first:Date.now(),seeds:0,kept:0,note:''};
+  e.seeds++;
+  save();
+}
+const claimed = id => state.claimed.includes(id);
+const sketch = i => `<a class="button" href="./sketch.html?id=${i}">Sketch</a>`;
+function find({id,habitat,clock,region='general',evidence}) {
+  if (claimed(id) || modal.open) return;
+  const env = climate(), base = habitat*2;
+  const odds = (env.night ? 12 : -12) + (env.weather==='Rain' ? 9 : 0) + (env.season==='Spring' ? -8 : 4);
+  const roll = hash(env.day+env.season+env.weather+id) % 100;
+  const i = clock ? fictionalStudy(base,hash(id+region+env.day)%100,clock,env.weather) :
+    id==='i0' && !known().length ? 0 : base + Number(roll < 50+odds);
+  const p = plants[i];
+  const heading = clock ? `${clock.season} · ${clock.period} · Fictional` : `${zones[habitat]} · Field study`;
+  dialog(`<p class="label">${heading}</p>${art(i)}<h2>What did you find?</h2><p>${p.clue}</p>
+    <div class="row">${[base,base+1].map(j => `<button class="choice" data-i="${j}">${art(j)}${plants[j].name}</button>`).join('')}</div>
+    <p id="clue" role="status"></p><button id="reveal">Show me</button>`);
+  function collect() {
+    if (claimed(id)) return;
+    state.claimed.push(id);
+    receive(i);
+    const regions = state.entries[i].regions ??= [];
+    if (region!=='general' && !regions.includes(region)) {regions.push(region); save();}
+    const title = region==='general' ? p.name : inspiration(region,i).title;
+    dialog(`<p class="label">${icon('seed')} +1 seed · ${state.entries[i].seeds} in satchel</p>${art(i)}<h2>${title}</h2><p><i>${p.latin}</i></p><p>${p.note}</p>
+      <div class="row"><a class="button primary" href="#garden">Plant in garden</a>${sketch(i)}<button id="resume">Keep exploring</button></div>
+      <p>${fieldNote(i)}</p>${references(i,[region])}`);
+    if (evidence) {
+      const a=document.createElement('a');
+      a.href=`https://www.inaturalist.org/observations/${evidence.id}`;
+      a.target='_blank'; a.rel='noreferrer';
+      a.textContent=`Local habitat inspiration: ${evidence.name} · iNaturalist ↗`;
+      content.append(a);
+    }
+    $('#resume').onclick = () => modal.close();
+  }
+  $('#reveal').onclick = collect;
+  content.querySelectorAll('.choice').forEach(b => b.onclick = () => {
+    const j = Number(b.dataset.i);
+    if (i === j) collect();
+    else $('#clue').textContent = `Look again. ${plants[j].name}: ${plants[j].clue}`;
+  });
+}
+function home() {
+  page.innerHTML = `<img class="frontispiece" src="./iris.svg" alt="Iris in bloom, drawn in ink"><h1>IRIS<small>Identify, Record, Illustrate, Sow</small></h1>`;
+  if (location.pathname.startsWith('/assets/html/iris/')) page.insertAdjacentHTML('beforeend','<a class="back-demo" href="../../../demo/">← demo</a>');
+}
+let stick = [0,0];
+function wander() {
+  let fallback = null;
+  function offline() {
+    if (fallback) return;
+    cleanupLive?.();
+    map = null;
+    stick = [0,0];
+    if (localOnlyEnabled()) {
+      fallback=()=>{};
+      page.innerHTML='<p>Local flora needs a live map.</p><button id="retry-live">Retry live map</button> <button id="play-offline">Explore fictional map instead</button>';
+      $('#play-offline').onclick=()=>{
+        fallback=illustratedMap();
+        $('#retry-live').onclick=()=>render();
+      };
+    } else fallback = illustratedMap();
+    $('#retry-live').onclick = () => render();
+  }
+  let cleanupLive;
+  if (!navigator.onLine) offline();
+  else cleanupLive = walk(page, {
+    get day(){return state.day;},find,claimed,notify,offline,count:()=>state.claimed.length,
+        showFlora() {dialog('');return content;},
+    weather:value=>{live=value;},
+    controls(driver, pad) {
+      map = driver;
+      stick = [0,0];
+      keys.clear();
+      if (pad) bindStick(pad);
+    }
+  });
+  const reconnect = () => { if (fallback) render(); };
+  window.addEventListener('offline',offline);
+  window.addEventListener('online',reconnect);
+  return () => {
+    window.removeEventListener('offline',offline);
+    window.removeEventListener('online',reconnect);
+    if (fallback) fallback(); else cleanupLive?.();
+    map=null; stick=[0,0];
+  };
+}
+function illustratedMap() {
+  const env = climate();
+  page.innerHTML = `<div class="row spread"><span>Live map unavailable · Offline illustration</span><button id="retry-live">Retry live map</button></div><div class="row spread"><strong id="zone"></strong><small>${env.label}</small></div>
+    <div class="sheet"><canvas aria-label="Illustrated map. Use the arrow keys to explore and E to inspect."></canvas>
+    <div class="stick" aria-hidden="true"><i></i></div><button class="primary" id="inspect">Inspect</button></div>
+    <p class="hint muted">Tap a star · Move with stick or arrows · Inspect with A or E</p>
+    <details><summary>Accessible paths</summary><p>Visit a nearby clearing without steering.</p><div class="row" id="paths"></div></details>`;
+  const inspect = $('#inspect');
+  map = atlas($('canvas'), {...env,start:state.position,claimed,onFind:find,onChange:h => $('#zone').textContent = zones[h]});
+  inspect.onclick = () => map.inspect();
+  zones.forEach((label,h) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.onclick = () => { map.visit(h) || notify('All quiet here. New discoveries tomorrow.'); };
+    $('#paths').append(b);
+  });
+  bindStick($('.stick'));
+  return () => {state.position=map.position(); map.destroy(); map=null; stick=[0,0]; save();};
+}
+function bindStick(pad) {
+  pad.onpointerdown = e => {pad.setPointerCapture(e.pointerId); move(e);};
+  function move(e) {
+    if (!pad.hasPointerCapture(e.pointerId)) return;
+    const rect = pad.getBoundingClientRect();
+    const x = e.clientX-rect.left-rect.width/2, y = e.clientY-rect.top-rect.height/2;
+    const size = Math.max(30, Math.hypot(x,y));
+    stick = [x/size,y/size];
+    pad.firstElementChild.style.transform = `translate(${stick[0]*30}px,${stick[1]*30}px)`;
+  }
+  pad.onpointermove = move;
+  pad.onlostpointercapture = () => {stick=[0,0];pad.firstElementChild.style.transform='';};
+}
+
+const stages = ['Sprout','In leaf','In bloom'];
+function growing(b) {
+  const status=condition(state,b);
+  if (status==='Dead' || status==='Dormant') {
+    const remains=status==='Dormant'?'M84 117L75 63L108 57L117 117M76 68L109 62M84 79L102 76M86 84L98 82M88 118Q99 134 111 118M96 124L91 131M105 123L110 131':
+      'M98 117Q100 81 86 59Q73 37 59 56L57 66M58 55Q46 54 45 68L58 64L63 72L68 61ZM97 101Q126 94 131 62L139 53M126 80L146 74L151 82M96 97Q75 80 63 94L57 106Q76 91 88 103ZM94 79L104 64L102 53M126 113Q138 102 143 111ZM71 115L61 112L65 117';
+    return `<svg viewBox="0 0 200 140" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M46 120Q104 111 155 120M66 123L93 122M114 123L132 124${remains}"/></svg>`;
+  }
+  const n = stage(b);
+  if (b.study) return `<img class="study-plant" alt="Your botanical sketch" src="${b.thumbnail}" style="transform:scale(${[.55,.8,1][n]})">`;
+  if (n === 2) return art(b.i);
+  return `<svg viewBox="0 0 200 140" stroke="currentColor" stroke-width="1.2" fill="none"><path d="M56 120 Q97 113 148 119 M72 123 Q92 120 127 123 M96 118 Q104 90 98 74 C79 75 67 65 59 49 Q89 49 98 74 Q110 53 140 55 Q127 75 98 74 M97 74 L72 57 M99 74 L130 59 ${n?'M98 75 Q88 50 102 25 Q123 13 133 18 Q126 31 102 25 M94 48 Q59 52 55 19 Q86 23 94 48 M63 27 L94 48 M95 56 Q107 32 150 32 Q139 55 95 56 M96 55 L140 37':''}"/></svg>`;
+}
+function plot(index) {
+  const b = state.beds[index];
+  if (!b) {
+    const seeds = known().filter(i => state.entries[i].seeds);
+    dialog(`<p class="label">Plot 0${index+1}</p><h2>Seed satchel</h2><div class="row">${seeds.map(i => `<button data-seed="${i}">${plants[i].name} × ${state.entries[i].seeds}</button>`).join('') || '<p>Find a seed at a star on the map.</p><a class="button primary" href="#wander">Wander</a>'}</div>`);
+    const studies=state.studies?.filter(item=>item.thumbnail) || [];
+    if (studies.length) {
+      if (!seeds.length) content.querySelector('.row').replaceChildren();
+      for (const study of studies) {
+        const button=document.createElement('button');
+        button.textContent=`✎ ${study.name}`;
+        button.onclick=()=>{if (plantStudy(study,index)) {modal.close();garden();}};
+        content.querySelector('.row').append(button);
+      }
+    }
+    content.querySelectorAll('[data-seed]').forEach(btn => btn.onclick = () => {
+      const i = Number(btn.dataset.seed);
+      if (!state.entries[i].seeds || state.beds[index]) return;
+      state.entries[i].seeds--;
+      state.beds[index] = {i,at:Date.now(),harvest:'',growth:0};
+      register(state,state.beds[index],state.entries[i].parents?.shift());
+      save(); modal.close(); garden(); notify(`${plants[i].name} has sprouted.`);
+    });
+    return;
+  }
+  const study=b.study && state.studies.find(item=>item.id===b.study);
+  const record=register(state,b);
+  const grown=ready(state,b), status=condition(state,b);
+  const profile=care(state,b);
+  const note={
+    Thirsty:'The leaves are drooping. A drop of water will restart growth.',
+    Withering:'The stems are folding. Water now to revive this plant.',
+    Dormant:'The roots are alive. New shoots will return after a short rest.',
+    Fading:'Its natural cycle is ending. Water cannot reverse aging.',
+    Dead:b.dead==='age'?'Its life cycle is complete.':'The roots dried out.'
+  }[status];
+  const seedLeft=!study && b.growth===bloom && !b.harvest && (b.dead || status==='Fading');
+  const watering=canWater(state,b);
+  const actions=study ? `<a class="button" href="./sketch.html?flora=${study.id}">Open sketch</a>${grown?`<button id="cutting" ${b.harvest===state.day?'disabled':''}>Save cutting</button>`:''}<button id="lift">Return to journal</button>` :
+    (grown ? `<button id="harvest" ${b.harvest===state.day?'disabled':''}>Collect seed</button><button id="keep">Keep in herbarium</button>` : '')+sketch(b.i);
+  dialog(`${growing(b)}<h2></h2><p>${status||stages[stage(b)]} · Planted ${new Date(b.at).toLocaleDateString()}</p>
+    <small>${profile.label} · #${b.record} · Generation ${record.generation}${record.parent?` · Parent #${record.parent}`:''}</small>
+    <p class="muted">${note || (state.mode==='evergreen'?'Evergreen · no aging or thirst.':`Life cycle: ${profile.life/(24*hour)} garden days. Soil dries after ${profile.thirst/(24*hour)} days away.`)}</p>
+    ${grown?'<a class="button primary" href="#cottage">Make a bouquet</a>':''}
+    ${!status && !grown?`<p>${Math.floor(b.growth/bloom*100)}% grown · ${b.water?`2× for up to ${Math.ceil(b.water/hour)} h away`:'Grows while you’re away'}</p>`:''}
+    ${watering?`<button id="water" ${!state.drops?'disabled':''}>${icon('drop')} Water · ${state.drops||0} left</button>`:''}
+    <div class="row">${actions}
+    ${seedLeft?'<button id="last-seed">Collect last seed</button>':''}
+    ${!study && b.dead?'<button id="press">Press remains</button><button id="clear-bed">Clear plot</button>':''}</div>
+    <p class="label">Move or swap with plot</p><div class="row">${state.beds.map((_,k) => `<button data-to="${k}" ${k===index?'disabled':''}>${k+1}</button>`).join('')}</div>`);
+  content.querySelector('h2').textContent=(study || plants[b.i]).name;
+  const done = () => {save();modal.close();garden();};
+  content.dataset.health=status;
+  if (watering) $('#water').onclick=()=>{water(state,b);done();notify(status?'The leaves lift again.':b.water?'Watered · faster growth on your next break.':'The soil is moist again.');};
+  function harvest() {
+    b.harvest=state.day;
+    recordSeed(state,b);
+    if (!study) receive(b.i);
+    done();notify('The next planting will carry this lineage.');
+  }
+  function remove(ending) {
+    archive(state,b,b.dead==='drought'?'Drought':b.dead?'Natural death':ending);
+    state.beds[index]=null;done();
+  }
+  if (seedLeft) $('#last-seed').onclick=harvest;
+  if (!study && b.dead) {
+    $('#clear-bed').onclick=()=>remove('Cleared');
+    $('#press').onclick=()=>{state.entries[b.i].kept++;remove('Pressed');notify('Pressed in your journal.');};
+  }
+  content.querySelectorAll('[data-to]').forEach(btn => btn.onclick = () => {
+    const k = Number(btn.dataset.to);
+    [state.beds[k],state.beds[index]] = [b,state.beds[k]];
+    done();
+  });
+  if (study) {
+    if (grown) $('#cutting').onclick=harvest;
+    $('#lift').onclick=()=>remove('Returned');
+  } else if (grown) {
+    $('#harvest').onclick=harvest;
+    $('#keep').onclick=()=>{state.entries[b.i].kept++;remove('Pressed');notify('Pressed in your journal.');};
+  }
+}
+function garden() {
+  const stock = known().filter(i=>state.entries[i].seeds).map(i=>`${plants[i].name} × ${state.entries[i].seeds}`);
+  page.innerHTML = `<div class="row spread"><h1>My garden</h1><a class="button primary" href="#wander">${icon('wander')} Find seeds</a></div>
+    <div class="row garden-links"><a class="button" href="#cottage">${icon('cottage')} Cottage</a><button id="rain">${icon('drop')} ${state.drops||0} / 9</button></div>
+    <div class="row stock">${icon('seed')}<span>${stock.join(' · ') || 'Empty satchel'}</span><small>+ Plant a seed</small></div>
+    <div class="beds">${state.beds.map((b,k) => `<button class="bed">${b ? growing(b) : emptyPlot(k)}</button>`).join('')}</div>`;
+  $('#rain').onclick=()=>dialog(`<h2>Rain jar · ${state.drops||0} / 9</h2><p>Leave the website or hide all its tabs. Leaves appear after 12 hours away, flowers after 48.</p><p>Collect a drop every 4 hours away. Water to revive thirsty plants or boost growth for 6 hours.</p><p>${modeNotes[state.mode||'gentle']}</p>`);
+  page.querySelectorAll('.bed').forEach((el,i) => {
+    const b=state.beds[i];
+    const name=b?.study ? state.studies.find(item=>item.id===b.study).name : b ? plants[b.i].name : 'Plant a seed';
+    el.setAttribute('aria-label',`Plot ${i+1}: ${name}`);
+    if (b) {
+      const status=condition(state,b);
+      el.dataset.health=status;
+      el.setAttribute('aria-label',`Plot ${i+1}: ${name} · ${status||stages[stage(b)]}`);
+      el.append(`${name} · ${status||stages[stage(b)]}${!status && b.water?' · 2×':''}`);
+      if (!status && stage(b)<2) el.insertAdjacentHTML('beforeend',`<progress value="${b.growth}" max="${bloom}" aria-label="Growth"></progress>`);
+    }
+    el.onclick=()=>plot(i);
+  });
+}
+function journal() {
+  const entries = known().sort((a,b) => state.entries[b].first-state.entries[a].first);
+  page.innerHTML = `<div class="row spread"><h1>Field journal</h1><a class="button primary" href="./sketch.html?id=0">${icon('sketch')} Free drawing</a></div><div class="grid"></div>`;
+  if (!entries.length && !state.studies?.length) $('.grid').innerHTML=`<section class="empty-journal"><img src="./iris.svg" alt=""><a href="#wander">Find your first specimen →</a></section>`;
+  for (const i of entries) {
+    const p = plants[i], e = state.entries[i], card = document.createElement('article');
+    card.className = 'panel entry';
+    card.innerHTML = `<small>${new Date(e.first).toLocaleDateString()} · ${zones[i>>1]}</small>${art(i)}<h3>${p.name}</h3><p><i>${p.latin}</i></p><p>${p.note}</p><small>Seeds ${e.seeds} · Pressed ${e.kept}</small><label><textarea class="fieldnote" placeholder="Your field notes…" maxlength="5000" aria-label="Notes on ${p.name}"></textarea></label><div class="row">${sketch(i)}</div>`;
+    card.insertAdjacentHTML('beforeend',`<p class="muted">${fieldNote(i)}</p>${references(i,e.regions)}`);
+    const note = card.querySelector('textarea');
+    note.value=e.note;
+    note.oninput=()=>{e.note=note.value;save();};
+    const preview=thumbnail(i);
+    if (preview) {const img = new Image(); img.src=preview;img.alt='Your sketch';img.className='thumb';card.querySelector('.row').append(img);}
+    try {if (JSON.parse(localStorage.getItem(sketchKey(i)))?.stamp) card.querySelector('.row').insertAdjacentHTML('beforeend','<span class="stamp" title="Study stamp">❧</span>');} catch {}
+    $('.grid').append(card);
+  }
+  herbarium(page,state,save);
+  bookmarks(page);
+}
+const modeNotes={
+  gentle:'Growth and aging count up to three days per break. Four days of thirst can kill a plant.',
+  botanical:'All time away counts, including long breaks. Plants can die of thirst or old age while you’re away.',
+  evergreen:'Living plants grow without thirst or aging. Bouquets stay as they are until you choose to dry them.'
+};
+function settings() {
+  page.innerHTML = `<h1>Settings</h1><section class="panel"><h3>Garden pace</h3>
+    ${Object.entries(modeNotes).map(([mode,text])=>`<p><label><input type="radio" name="pace" value="${mode}" ${(state.mode||'gentle')===mode?'checked':''}> ${mode[0].toUpperCase()+mode.slice(1)}</label><br><span class="muted">${text}</span></p>`).join('')}
+    <small>Switch any time. This does not revive dead plants.</small></section><section class="panel"><h3>Field conditions</h3><p>${climate().label}</p><label><input type="checkbox" id="south" ${state.south?'checked':''}> Southern hemisphere seasons</label><p>New trails of seeds appear each day. Season, habitat, light and weather influence what you find. Wander never starts GPS automatically.</p></section>
+    <section class="panel"><h3>Local saves</h3><p>Use the same browser and address to return. Export your garden, notes and sketches before switching devices. No cloud sync. GPS is not part of your backup.</p><div class="row"><button id="export">Export backup</button><label>Import backup <input type="file" accept=".json" id="restore"></label></div></section>
+    <section class="panel"><h3>Controls</h3>Wander with arrows, WASD, tap or left stick. E or A inspects. On a controller use D-pad to focus controls, A to select, B to go back, shoulders to change sections. In the sketchbook, tracing and rewards are separate and optional.</section>`;
+  page.querySelectorAll('[name=pace]').forEach(input=>input.onchange=()=>{state.mode=input.value;save();});
+  $('#south').onchange = e => {state.south=e.target.checked;save();render();};
+  $('#export').onclick = () => {try {backup();} catch {notify('Unable to export. Check browser storage.');}};
+  $('#restore').onchange = e => restore(e.target.files[0]).catch(()=>notify('Import failed. Check your file and available storage.'));
+}
+const views = {home,wander,garden,journal,settings,
+  cottage:()=>cottage(page,dialog,notify)
+};
+const keys = new Set();
+function render() {
+  cleanup?.(); cleanup=null; keys.clear(); live=null;
+  modal.close();
+  const day = climate().day;
+  if (day!==state.day) {state.day=day;state.claimed=[];save();}
+  route = location.hash==='#walk' ? 'wander' : location.hash.slice(1);
+  if (!Object.hasOwn(views,route)) route='home';
+  document.title = screens[route] ? `${screens[route]} · IRIS` : title;
+  document.querySelectorAll('nav a').forEach(a => a.toggleAttribute('aria-current',a.hash===`#${route}`));
+  document.body.dataset.screen = route;
+  page.className = route==='wander'?'map':'';
+  document.activeElement?.blur();
+  page.replaceChildren();
+  cleanup = views[route]();
+  window.scrollTo(0,0);
+}
+window.onhashchange = render;
+window.addEventListener('garden-return',()=>{if (route==='garden' || route==='cottage' || route==='journal') render();});
+window.onpagehide = () => {if (map?.position) {state.position=map.position();save();}};
+window.onpageshow = e => {if (e.persisted) render();};
+function back() {
+  if (modal.open) modal.close(); else location.hash='home';
+}
+window.onkeydown = e => {
+  if (modal.open || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key==='Escape') back();
+  if (route==='home' && e.key==='Enter' && document.activeElement===document.body) location.hash='wander';
+  if (!map) return;
+  if (e.key==='e' && !e.repeat) map.inspect();
+  if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','a','s','w','d'].includes(e.key)) {keys.add(e.key);e.preventDefault();}
+};
+window.onkeyup = e => keys.delete(e.key);
+window.onblur = () => {keys.clear();stick=[0,0];};
+let previous = [], last=0;
+function frame(now) {
+  const pad = Array.from(navigator.getGamepads?.() || []).find(Boolean);
+  const pressed = pad?.buttons.map(b=>b.pressed) || [];
+  const tap = n => pressed[n] && !previous[n];
+  const axis = n => Math.abs(pad?.axes[n])>.2 ? pad.axes[n] : 0;
+  const dx = axis(0)+stick[0]+Number(keys.has('ArrowRight')||keys.has('d'))-Number(keys.has('ArrowLeft')||keys.has('a'));
+  const dy = axis(1)+stick[1]+Number(keys.has('ArrowDown')||keys.has('s'))-Number(keys.has('ArrowUp')||keys.has('w'));
+  if (tap(1)) back();
+  else if (!modal.open && (tap(4)||tap(5))) location.hash=names[(names.indexOf(route)+(tap(4)?-1:1)+names.length)%names.length];
+  else if ([12,13,14,15].some(tap)) {
+    const controls = [...(modal.open?modal:document).querySelectorAll('button:enabled,a,input,summary,select,textarea')].filter(el=>el.getClientRects().length);
+    const idx = controls.indexOf(document.activeElement);
+    controls[idx<0?0:(idx+(tap(12)||tap(14)?-1:1)+controls.length)%controls.length]?.focus();
+  } else if (tap(0)) {
+    if (document.activeElement.matches('button,a,summary,input,select,textarea')) document.activeElement.click();
+    else if (map) map.inspect();
+    else if (route==='home') location.hash='wander';
+    else page.querySelector('button,a')?.click();
+  }
+  previous = pressed;
+  if (map && !modal.open) {
+    if (dx||dy) document.activeElement.blur();
+    map.update((now-last)/1000,dx,dy);
+    $('#inspect').disabled=!map.nearby();
+  }
+  last=now;
+  requestAnimationFrame(frame);
+}
+render();requestAnimationFrame(frame);
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./offline.js').catch(() => notify('Offline reload unavailable in this browser.'));
+}
+setInterval(()=>{
+  if (document.hidden || modal.open) return;
+  if (state.day!==climate().day && ['wander','garden','home'].includes(route)) render();
+  else if (map?.position) {state.position=map.position();save();}
+
+},10000);

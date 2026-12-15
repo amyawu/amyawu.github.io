@@ -1,0 +1,152 @@
+export const hour=3600000;
+export const bloom=48*hour;
+export const leaf=12*hour;
+const boost=6*hour, refill=4*hour, capacity=9;
+export const stage=bed=>bed.growth>=bloom?2:bed.growth>=leaf?1:0;
+const day=24*hour;
+// Compressed garden days, not horticultural care instructions.
+function profile(label,life,thirst,rest=false) {
+  return {label,life:life*day,thirst:thirst*day,rest};
+}
+const annual=profile('Annual',18,6), biennial=profile('Biennial',36,5);
+const wet=profile('Wetland perennial',120,3,true), fern=profile('Fern',150,4,true);
+const perennial=profile('Perennial',100,6,true), tree=profile('Deciduous tree',300,8,true);
+const general=profile('General garden profile',90,6);
+const fictional=[biennial,annual,wet,wet,fern,profile('Annual',21,5)];
+const local=new Map([
+  ['Helianthus annuus',annual],['Senecio vulgaris',annual],['Papaver rhoeas',annual],['Lamium purpureum',annual],
+  ['Campanula medium',biennial],['Digitalis purpurea',biennial],['Daucus carota',biennial],
+  ['Typha latifolia',wet],['Iris versicolor',wet],['Nymphaea odorata',wet],['Athyrium filix-femina',fern],
+  ['Taraxacum officinale',perennial],['Trifolium repens',perennial],['Bellis perennis',perennial],
+  ['Asclepias syriaca',perennial],['Trillium grandiflorum',perennial],['Acer saccharum',tree],['Quercus alba',tree],
+  ['Aloe vera',profile('Succulent',240,12)],['Lavandula angustifolia',profile('Woody perennial',180,9)]
+]);
+export function care(world,bed) {
+  if (!bed.study) return fictional[bed.i];
+  return local.get(world.studies.find(s=>s.id===bed.study)?.name) || general;
+}
+export function condition(world,bed) {
+  const {life,thirst,rest}=care(world,bed);
+  const age=bed.age||0, dry=bed.dry||0;
+  if (bed.dead) return 'Dead';
+  if (world.mode==='evergreen') return '';
+  if (age>=life-4*day) return 'Fading';
+  if (rest && age%(28*day)>=24*day) return 'Dormant';
+  if (dry>=thirst+day) return 'Withering';
+  if (dry>=thirst) return 'Thirsty';
+  return '';
+}
+export const ready=(world,bed)=>stage(bed)===2 && !condition(world,bed);
+export function canWater(world,bed) {
+  const status=condition(world,bed);
+  if (['Dead','Dormant','Fading'].includes(status)) return false;
+  return (world.mode!=='evergreen' && bed.dry>=day) || bed.growth+2*(bed.water||0)<bloom;
+}
+export function water(world,bed) {
+  if (!world.drops || !canWater(world,bed)) return;
+  world.drops--;
+  bed.dry=0;
+  if (bed.growth+2*(bed.water||0)<bloom) bed.water=(bed.water||0)+boost;
+}
+
+export const pressTime=day;
+export function vaseLife(world,stem) {
+  if (!stem.study) return [11,10,13,17,15,16][stem.i]*day;
+  const type=care(world,stem);
+  return (type===wet?9:type===fern?15:type===annual?10:13)*day;
+}
+export function freshness(world,stem) {
+  const portion=(stem.cutAge||0)/vaseLife(world,stem);
+  if (portion>=1) return 'Dried';
+  if (stem.drying) return 'Drying';
+  return portion>=.62?'Withering':portion>=.31?'Open':'Fresh';
+}
+function grow(world,bed,duration) {
+  const extra=Math.min(bed.water||0,duration);
+  const before=bed.growth;
+  bed.growth=Math.min(bloom,before+duration+extra);
+  bed.water=bed.growth===bloom?0:(bed.water||0)-extra;
+  const record=world.lineage?.[bed.record-1];
+  if (record && before<bloom && bed.growth===bloom) record.blooms++;
+}
+export function advance(world,elapsed) {
+  const rain=(world.rain||0)+elapsed;
+  world.drops=Math.min(capacity,(world.drops||0)+Math.floor(rain/refill));
+  world.rain=rain%refill;
+  for (const item of world.petals||[]) item.drying=Math.max(0,item.drying-elapsed);
+  const interval=world.mode==='botanical'?elapsed:Math.min(elapsed,3*day);
+  for (const vase of world.cottage?.vases||[]) {
+    for (const stem of vase||[]) {
+      const life=vaseLife(world,stem);
+      if (stem.drying) {
+        stem.drying=Math.max(0,stem.drying-elapsed);
+        if (!stem.drying) stem.cutAge=life;
+      } else if (world.mode!=='evergreen') {
+        const pause=Math.min(stem.freshWater||0,interval);
+        stem.freshWater=(stem.freshWater||0)-pause;
+        stem.cutAge=Math.min(life,(stem.cutAge||0)+interval-pause);
+      }
+    }
+  }
+  // Step long Botanical absences through dormancy rather than skipping cycles.
+  for (let left=Math.min(interval,300*day);left>0;left-=day) advanceBeds(world,Math.min(left,day));
+}
+function advanceBeds(world,interval) {
+  for (const bed of world.beds) {
+    if (!bed || bed.dead) continue;
+    if (world.mode==='evergreen') {grow(world,bed,interval);continue;}
+    const {life,thirst,rest}=care(world,bed);
+    const age=bed.age||0;
+    bed.age=Math.min(life,age+interval);
+    if (bed.age===life) {bed.dead='age';continue;}
+    // Dormant roots rest for days 24–28 of each simulated perennial cycle.
+    const cycle=age%(28*day);
+    let active=interval;
+    if (rest && cycle+interval>=24*day) {
+      bed.dry=0;
+      active=Math.max(0,cycle+interval-28*day);
+      if (cycle+interval>=28*day) bed.growth=Math.min(leaf,bed.growth);
+    }
+    if (!active || bed.age>=life-4*day) continue;
+    const dry=bed.dry||0;
+    bed.dry=dry+active;
+    // Growth pauses at the first sign of thirst; four further days allow rescue.
+    const growing=Math.min(active,Math.max(0,thirst-dry));
+    grow(world,bed,growing);
+    if (bed.dry>=thirst+4*day) bed.dead='drought';
+  }
+}
+
+// A shared last-visible heartbeat covers closed tabs and abrupt browser quits.
+// Ignore short gaps so navigation, refresh and another visible tab don't earn time.
+export function gardenClock(world,save) {
+  const key='irisexplorer.last-visible.v1';
+  let visible=false;
+  function mark() {
+    if (!visible) return;
+    try {localStorage.setItem(key,String(Date.now()));} catch { /* Storage unavailable. */ }
+  }
+  function leave() {mark();visible=false;}
+  function enter() {
+    if (visible || document.hidden) return;
+    visible=true;
+    let last;
+    try {last=Number(localStorage.getItem(key));} catch {return;}
+    const now=Date.now();
+    mark();
+    // Old saves used wall-clock age. Preserve their progress once on upgrade.
+    let changed=false;
+    for (const bed of world.beds) if (bed && bed.growth===undefined) {
+      bed.growth=Math.min(bloom,Math.max(0,now-bed.at)*2);
+      if (now-bed.at>=600000) bed.growth=Math.max(leaf,bed.growth);
+      changed=true;
+    }
+    if (last>0 && now-last>=30000) {advance(world,now-last);changed=true;}
+    if (changed && save()) window.dispatchEvent(new Event('garden-return'));
+  }
+  setInterval(mark,10000);
+  document.addEventListener('visibilitychange',()=>document.hidden?leave():enter());
+  window.addEventListener('pagehide',leave);
+  window.addEventListener('pageshow',event=>{if (!event.persisted) enter();});
+  enter();
+}

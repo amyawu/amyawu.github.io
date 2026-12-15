@@ -1,0 +1,102 @@
+import {plants} from './plants.js';
+
+// One-based numbers are permanent journal references, independent of plot or vase.
+export function register(world,bed,parent=0) {
+  const records=world.lineage??=[];
+  if (bed.record) return records[bed.record-1];
+  const plant=bed.study?{study:bed.study}:{i:bed.i};
+  const record={...plant,parent,generation:parent?records[parent-1].generation+1:1,
+    at:bed.at,blooms:bed.growth>=48*3600000?1:0,cuts:0};
+  bed.record=records.push(record);
+  return record;
+}
+export function recordSeed(world,bed) {
+  const source=bed.study?world.studies.find(s=>s.id===bed.study):world.entries[bed.i];
+  (source.parents??=[]).push(bed.record);
+}
+export function archive(world,bed,ending) {
+  const record=register(world,bed);
+  record.end=ending;
+  record.age=bed.age||0;
+  record.ended=Date.now();
+}
+export function plantName(world,b) {
+  return b.study?world.studies.find(s=>s.id===b.study).name:plants[b.i].name;
+}
+export const sketchHue=id=>[279,339,213,20,164][id%5];
+export const washes=[
+  ['#7952bc','#b78bf0',48], ['#b75e13','#f4b82e',48],
+  ['#b53e77','#f08fac',55], ['#823e24','#c3733c',38],
+  ['#236658','#80ae4c',54], ['#376c45','#e56527',51]
+];
+const shapes=[
+  'M49 97Q17 90 19 31L29 19L42 24L54 12L68 22L80 19Q85 76 49 97Z',
+  'M49 97Q16 45 36 7L49 22L63 5Q83 57 49 97Z',
+  'M49 97Q1 63 50 5Q96 63 49 97Z',
+  'M49 97Q24 63 36 17Q48 -3 62 17Q70 64 49 97Z',
+  'M49 97Q11 69 21 35L30 45Q23 25 54 5Q76 23 67 46L78 35Q82 72 49 97Z',
+  'M49 97C40 70 5 48 27 19Q50 0 73 19C93 48 61 70 49 97Z'
+];
+function petalArt(item) {
+  const hue=sketchHue(item.study);
+  const [ink,wash]=item.study?[`hsl(${hue} 55% 34%)`,`hsl(${hue} 68% 61%)`]:washes[item.i];
+  const shape=shapes[item.study?item.study%shapes.length:item.i];
+  return `<svg class="petal-print" viewBox="0 0 100 110" aria-hidden="true" fill="none" stroke="${ink}" stroke-width="1.2">
+    <path d="${shape}" fill="${wash}" fill-opacity=".74"/><path d="M49 98Q56 54 49 26M50 89Q47 58 34 38M50 88Q56 61 65 39M51 71L42 48M52 73L59 54" opacity=".7"/>
+    <path d="M30 31Q21 54 41 75" stroke="white" stroke-width="3" opacity=".32"/></svg>`;
+}
+const date=t=>new Date(t).toLocaleDateString();
+export function herbarium(page,world,save) {
+  const ledger=document.createElement('details');
+  const generations=[];
+  function openRecord(id) {
+    ledger.open=true;
+    generations[id-1].focus();
+  }
+  if (world.petals?.length) {
+    const shelf=document.createElement('section');
+    shelf.className='panel';
+    shelf.innerHTML='<h2>Petal press</h2><div class="grid"></div>';
+    for (const item of [...world.petals].reverse()) {
+      const card=document.createElement('article');
+      card.className='pressed-petal';
+      const left=Math.ceil(item.drying/3600000);
+      card.innerHTML=`${petalArt(item)}<h3></h3><small>${left?`Drying · ${left} h away left`:'Pressed'} · ${date(item.at)}</small>
+        <input maxlength="240" placeholder="A memory…" aria-label="Petal memory">`;
+      const title=card.querySelector('h3');
+      title.textContent=plantName(world,item);
+      if (item.record) {
+        const link=document.createElement('button');
+        link.textContent=`#${item.record} · Generation ${world.lineage[item.record-1].generation}`;
+        link.onclick=()=>openRecord(item.record);
+        title.after(link);
+      }
+      const note=card.querySelector('input');
+      note.value=item.note;note.oninput=()=>{item.note=note.value;save();};
+      shelf.querySelector('.grid').append(card);
+    }
+    page.append(shelf);
+  }
+  if (!world.lineage?.length) return;
+  ledger.className='panel lineage';
+  ledger.innerHTML=`<summary>Plant lineage · ${world.lineage.length}</summary>`;
+  world.lineage.forEach((r,index)=>{
+    const id=index+1, bed=world.beds.find(b=>b?.record===id);
+    const line=document.createElement('article');
+    line.id=`plant-${id}`;
+    const age=Math.floor((bed?.age??r.age??0)/86400000);
+    const status=bed?.dead==='age'?'Natural death':bed?.dead==='drought'?'Drought':r.end||'Growing';
+    line.innerHTML=`<h3></h3><small>Generation ${r.generation} · ${date(r.at)} · ${status}${r.ended?' '+date(r.ended):''}</small>
+      <p>${age} garden days · Blooms ${r.blooms} · Cuttings ${r.cuts}</p>`;
+    line.querySelector('h3').textContent=`#${id} · ${plantName(world,r)}`;
+    if (r.parent) {
+      const parent=document.createElement('button');
+      parent.textContent=`↑ Parent #${r.parent}`;
+      parent.onclick=()=>openRecord(r.parent);
+      line.append(parent);
+    }
+    line.tabIndex=-1;generations.push(line);
+  });
+  for (let i=generations.length-1;i>=0;i--) ledger.append(generations[i]);
+  page.append(ledger);
+}

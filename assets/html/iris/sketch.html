@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IRIS · Field journal</title>
+<link rel="icon" type="image/svg+xml" href="./iris-icon.svg">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#ffffff;color:#141414;font:17px Georgia,serif}main{width:min(94%,700px);margin:auto;padding:3vh 0}header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{border-bottom:1px solid;padding-bottom:12px;font:12px monospace;letter-spacing:.15em}h1{font:italic 34px Georgia;margin:18px 0 6px}p{margin:6px 0 14px}label,button,a{cursor:pointer;padding:10px 4px;color:inherit;font:inherit}input{accent-color:#111111}button{border:1px solid;border-radius:4px;padding:10px 16px;background:transparent}button:hover,button[aria-pressed=true],#award{background:#141414;color:white}canvas{display:block;width:100%;aspect-ratio:7/5;background:white;box-shadow:0 2px 8px #1f1f1f18;touch-action:none;cursor:crosshair;margin:10px 0}small{font:13px monospace}#message{font-style:italic}nav{justify-content:flex-start}a{margin-left:auto}
+header a{margin:0}canvas:focus-visible{outline:3px solid #606060;outline-offset:3px}small{display:block;line-height:1.5}#storage{color:#4d4d4d}
+#paper{position:relative}#reference{display:block;max-width:100%;max-height:26vh;margin:auto}#paper.tracing #reference{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain;opacity:.42;pointer-events:none}#paper.tracing canvas{position:relative;background:transparent}#plant{background:#141414;color:white}#plant:disabled{opacity:.5}#credit{overflow-wrap:anywhere}
+</style>
+<main>
+<header><a href="./#journal">← Back to journal</a><span id="plate"></span></header>
+<h1 id="species"></h1>
+<p id="intro"></p>
+<nav><label><input type="checkbox" id="guide"> Tracing guide</label><label><input type="checkbox" id="bonus"> Extra rewards</label></nav>
+<div id="paper"><canvas width="980" height="700" tabindex="0" aria-label="Sketch paper" aria-describedby="controls"></canvas></div>
+<small id="credit"></small>
+<nav><button id="pencil" aria-pressed="true">Ink</button><button id="eraser" aria-pressed="false">Eraser</button><button id="undo">Undo</button><button id="redo">Redo</button><a download="iris-sketch.png" id="save" href="#">Save PNG</a></nav>
+<footer><p id="message" role="status"></p><button hidden id="plant">Plant in garden</button><button hidden id="award">Check sketch</button></footer>
+<small id="controls">Drag to draw, or focus the paper and use arrows + Space (Shift to slow). Gamepad: left stick + right trigger, left trigger to slow, X for eraser, bumpers to undo/redo.</small>
+<small>Drafts stay in this browser. Save PNG to keep a copy.</small>
+<small id="storage" role="alert"></small>
+</main>
+<script type="module" src="./sketch.js"></script>
+</html>

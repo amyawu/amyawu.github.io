@@ -1,0 +1,181 @@
+.glyph {width:26px;height:26px;vertical-align:middle;flex:none;stroke-width:1.45}
+header a {display:inline-flex;align-items:center;gap:6px}
+header nav a {font-size:16px}
+header nav .quick-sketch {display:none}
+header nav a[aria-current] {font-style:italic;border-bottom:1px solid}
+.glyph {transition:transform .2s ease}
+a:hover .glyph,button:hover .glyph,a:focus-visible .glyph {transform:translateY(-2px) rotate(-5deg)}
+.empty-journal {min-height:48vh;display:grid;place-content:center;justify-items:center;gap:20px}
+.empty-journal img {height:220px}
+.entry {position:relative}
+.entry>svg {display:block;margin:12px auto}
+.bed {border:0;min-height:130px;overflow-wrap:anywhere}
+.study-plant {display:block;width:196px;max-width:100%;margin:auto;transform-origin:center bottom}
+[data-health] > :is(svg,.study-plant) {transform-origin:center bottom}
+[data-health=Thirsty] > :is(svg,.study-plant) {rotate:9deg;scale:1 .9}
+[data-health=Withering] > :is(svg,.study-plant) {rotate:22deg;scale:.92 .68;opacity:.72}
+[data-health=Fading] > :is(svg,.study-plant) {rotate:-12deg;scale:1 .82;opacity:.55}
+.arrangement>[data-freshness=Withering],.arrangement>[data-freshness=Drying] {filter:saturate(.62);scale:1 .88}
+.arrangement>[data-freshness=Dried] {filter:saturate(.28) sepia(.4);scale:.94 .8}
+.bed .plot-art {width:100%;height:auto;max-height:180px;stroke-width:1.1}
+.bed:hover .plant-plus,.bed:focus-visible .plant-plus {transform:translateY(-5px)}
+.stock small {margin-left:auto}
+[data-screen=cottage] main {max-width:960px;text-align:center}
+[data-screen=cottage] button[aria-pressed=true],.flower-picker button[aria-pressed=true] {background:var(--ink);color:white}
+.room {position:relative;isolation:isolate}
+.room .interior {display:block;width:100%}
+.room .vase {position:absolute;transform:translateX(-50%);width:16%;min-width:44px;border:none;padding:0;background:none}
+.room .vase:hover,.garden-door:hover {outline:1px dashed;border-radius:12px}
+.rooms,.flower-picker {justify-content:center}
+.garden-door {position:absolute;left:76%;width:18%;top:21%;height:57%;display:grid;align-items:center;justify-items:center;text-decoration:none}
+.garden-door span {background:white;padding:2px;font-size:clamp(11px,2vw,18px)}
+.arrangement {display:block;position:relative;width:100%;aspect-ratio:1;margin:auto}
+.arrangement>span {position:absolute;inset:0 0 30%;transform-origin:50% 96%;display:grid;place-items:end center}
+.arrangement>span svg,.arrangement>span img {width:100%;height:100%;object-fit:contain;stroke-width:8}
+.arrangement>svg {position:absolute;inset:0;width:100%}
+.cut-sketch {width:100%;height:100%;mask-size:contain;mask-repeat:no-repeat;mask-position:center;background:linear-gradient(hsl(var(--hue) 68% 38%),hsl(var(--hue) 74% 47%) 42%,#326a43 68%)}
+dialog .arrangement {width:156px}
+.flower-picker button {width:29%;padding:4px;overflow-wrap:anywhere;font-size:14px}
+.flower-picker img {display:block;background:white}
+.pressed-petal {text-align:center;padding:12px;border:1px solid var(--pale);overflow-wrap:anywhere}
+.pressed-petal button {display:block;margin:auto;border:0;text-decoration:underline;text-underline-offset:4px;font-style:italic}
+.pressed-petal input {display:block;margin:8px auto;width:100%;border:none;border-bottom:1px dotted;border-radius:0;font-style:italic}
+.petal-print {display:block;width:95px;margin:0 auto 12px;transform:rotate(-15deg)}
+.pressed-petal:nth-child(even) .petal-print {transform:rotate(18deg)}
+.lineage summary {cursor:pointer;font-size:22px}
+.lineage article {padding:16px 0;border-top:1px solid var(--pale)}
+.lineage article:focus {outline:1px dashed;outline-offset:4px}
+.vase-stems .row {justify-content:space-between;text-align:left;margin:10px 0}
+.vase-stems span {flex:1;overflow-wrap:anywhere}
+.bed progress {display:block;width:65%;height:5px;margin:7px auto;accent-color:var(--ink)}
+.garden-links {justify-content:center;margin-bottom:14px}
+.garden-links a {text-decoration:none}
+.garden-links .glyph {width:21px}
+.stock {padding:8px 0;border-block:1px solid var(--pale)}
+
+/* A single botanical plate and its title, like the facing pages of a field book. */
+body[data-screen=home] {
+  display:grid;grid-template-columns:1fr 1fr;grid-template-rows:45fr 55fr;
+  min-height:100svh;max-width:1280px;margin:auto;padding:6svh 4vw;
+}
+[data-screen=home] main {display:contents}
+.brand img {filter:brightness(0)}
+[data-screen=home] h1 small {display:block;font:italic clamp(15px,1.6vw,20px) Georgia,serif;letter-spacing:0;margin-top:10px}
+.back-demo {position:absolute;left:4vw;top:12px;font-size:15px;text-decoration:none}
+.frontispiece {grid-area:1/2/3/3;align-self:center;justify-self:center;width:100%;height:min(86svh,850px);object-fit:contain}
+[data-screen=home] h1 {grid-area:1/1;align-self:end;text-align:center;font-size:clamp(48px,8vw,100px);font-style:italic;letter-spacing:-.055em;margin:0;line-height:1.2}
+[data-screen=home] header {grid-area:2/1;display:block;width:100%;margin:0;padding:5svh 0 0;border:0}
+[data-screen=home] .brand {display:none}
+[data-screen=home] nav {display:grid;grid-template-columns:repeat(5,1fr);width:min(100%,440px);margin:auto;gap:clamp(34px,8svh,90px) 0}
+[data-screen=home] nav a {display:flex;justify-self:center;flex-direction:column;gap:7px;padding:6px 0;border:0;font:15px Georgia,serif;min-width:44px}
+[data-screen=home] nav a:hover span {text-decoration:underline;text-underline-offset:5px}
+[data-screen=home] nav .glyph {width:34px;height:34px;stroke-width:1.4}
+[data-screen=home] nav a[href='#wander'] {grid-column:1/-1;flex-direction:row;align-items:center;gap:10px;font-size:23px;letter-spacing:.03em;padding:9px 29px;border:1px solid;border-radius:53% 47% 49% 51% / 47% 48% 52% 53%;transform:rotate(-1deg)}
+[data-screen=home] nav a[href='#wander'] .glyph {width:24px;height:24px}
+[data-screen=home] nav a[href='#wander']:is(:hover,:focus-visible) {color:white;background:var(--ink)}
+[data-screen=home] nav a[href='#wander']:hover span {text-decoration:none}
+.iris-walk .mode-bar button {display:inline-flex;align-items:center;gap:7px}
+.iris-walk:has([data-stop][hidden]) {max-width:760px;margin:12px auto;text-align:center}
+.iris-walk:not(:has([data-stop][hidden])) {padding:0;margin:0;display:flex;flex-direction:column}
+.iris-walk:has([data-stop]:not([hidden])) [data-auto]:has([data-flora]:checked) {order:1;border-top:1px solid var(--pale);padding-top:10px}
+.iris-walk > [role=status]:empty {display:none}
+.iris-walk.panel {border:0}
+.iris-walk .mode-bar {justify-content:center}
+.iris-walk [role=status] {text-align:center;margin-bottom:5px}
+.iris-walk .street-window .blips span:hover {background:black;color:white}
+.iris-walk .street-window .credits {z-index:2}
+.iris-walk [data-auto] {text-align:center;margin:8px 0}
+.iris-walk [data-awake] {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 10px;font-size:14px;text-align:center}
+.iris-walk [data-awake] span:empty {display:none}
+.iris-walk [data-listen] {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 12px;font-size:15px;margin:6px 0}
+.iris-walk [data-listen] input {width:110px;min-height:36px;cursor:pointer}
+.iris-walk [data-listen] span {font-style:italic;color:var(--gray)}
+.iris-walk [data-listen] span:empty {display:none}
+.iris-walk [data-awake] span:last-child {color:var(--gray)}
+.iris-walk [data-auto] [data-notice] {border:0;margin:5px auto 16px;padding:0;max-width:50ch;font-size:14px;color:var(--gray)}
+.iris-walk [data-notice] p {text-align:left}
+.iris-walk .row.travel {justify-content:center;gap:4px 16px;font-size:15px}
+.iris-walk [data-daily] {margin-top:26px}
+.iris-walk [data-daily] h3 {margin-bottom:0}
+.iris-walk [data-records] {text-align:center}
+.iris-walk [data-map] > .row {gap:5px}
+.iris-walk .precision {margin-left:auto;color:var(--gray);font-size:14px}
+.iris-walk [data-map] > .row button {padding:4px 11px;min-width:44px}
+.iris-walk [data-legend] summary {font-size:15px;color:var(--gray)}
+.iris-walk [data-records] button {margin:3px;font-size:15px}
+.flora-cells button:not(.flora-overview) {min-width:44px;font-size:21px;padding:2px 6px;line-height:1;border:1px solid black}
+.flora-cells .flora-overview {z-index:3}
+.petal-trail {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;fill:black;stroke:white;stroke-width:1.5}
+.street-window .flora-blip {position:absolute;z-index:3;width:44px;height:44px;transform:translate(-50%,-50%);border:0;padding:0;background:transparent;display:grid;place-items:center}
+.flora-blip::before {content:'';width:12px;height:12px;background:black;border-radius:50%;box-shadow:0 0 0 4px white,0 0 0 6px black,0 0 0 8px white}
+.flora-blip.edge::before {width:30px;height:30px;clip-path:polygon(0 9%,100% 50%,0 91%,24% 50%);transform:rotate(var(--bearing));box-shadow:none}
+.flora-blip.edge {filter:drop-shadow(0 0 2px white) drop-shadow(0 0 2px white)}
+.flora-blip.arrived {pointer-events:none}
+.flora-blip.arrived::before {width:58px;height:58px;position:absolute;background:none;box-shadow:0 0 0 2px white,0 0 0 4px black,0 0 0 6px white}
+.flora-range {font-weight:bold}
+.flora-cells button.area-blip:not(.flora-overview) {z-index:2;width:44px;height:44px;border:0;box-shadow:none;padding:0;color:white;font:bold 11px Georgia,serif;background:radial-gradient(circle,black 0 8px,white 9px 11px,black 12px,transparent 13px)}
+.flora-cells button.area-blip:not(.twinkle) {opacity:.65}
+.flora-cells button.area-blip:not(.flora-overview):empty {background:radial-gradient(circle,black 0 5px,white 6px 8px,black 9px,transparent 10px)}
+.flora-cells .area-blip.twinkle::before {right:2px;top:1px;width:12px;height:14px}
+.flora-cells .area-blip.twinkle::after {display:none}
+.street-window .flora-halo {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:44px;height:44px;padding:0;background:none;border:0;z-index:2;overflow:visible}
+.flora-halo svg {position:absolute;width:80px;height:80px;max-width:none;left:-18px;top:-18px;pointer-events:none}
+.flora-halo path {fill:black;stroke:white;stroke-width:2.5;paint-order:stroke;stroke-linejoin:round}
+.flora-cells button.bunch:not(.flora-overview) {width:44px;height:44px;white-space:nowrap;font-size:16px;padding:0;box-shadow:2px 2px 0 -1px white,2px 2px 0 black}
+@keyframes dot-sparkle {0%,100% {transform:scale(.55);opacity:.7} 48% {transform:scale(1.12) rotate(9deg);opacity:1}}
+.flora-prompt {position:absolute;left:12px;top:12px;max-width:calc(100% - 24px);z-index:2}
+.flora-prompt [data-enable] {background:#111;color:white}
+.flora-prompt [data-search]:not(:empty) {display:block;background:white;padding:7px 10px;border:1px solid;font-size:15px}
+.iris-walk:has([data-flora]:checked) [data-enable], .iris-walk:not(:has([data-flora]:checked)) [data-search] {display:none}
+.flora-cells .twinkle::before, .flora-cells .twinkle::after {
+  content:'';position:absolute;pointer-events:none;
+  width:16px;height:19px;right:-8px;top:-10px;
+  background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 20'%3E%3Cpath fill='black' stroke='white' stroke-linejoin='round' d='M8 1Q9 9 15 10Q9 11 8 19Q7 11 1 10Q7 9 8 1Z'/%3E%3C/svg%3E");
+}
+.flora-cells .twinkle::after {width:11px;height:14px;inset:auto auto -4px -9px}
+@media (prefers-reduced-motion:no-preference) {
+  .flora-halo path {animation:dot-sparkle 2.2s ease-in-out infinite}
+  .flora-cells .twinkle::before {animation:ink-twinkle 3s ease-in-out var(--twinkle-delay) infinite}
+  .flora-cells .twinkle::after {animation:ink-twinkle 3s ease-in-out calc(var(--twinkle-delay) - 1.35s) infinite}
+}
+@keyframes ink-twinkle {
+  0%,65%,100% {opacity:.6;transform:scale(.65) rotate(-12deg)}
+  28% {opacity:1;transform:translateY(-3px) scale(1.08) rotate(6deg)}
+}
+.flora-cells button:hover {color:white;background:black}
+dialog [data-record] {border:0;padding:0}
+dialog [data-record] figure {margin:10px auto}
+.iris-walk [data-auto] label {display:inline-block;padding:5px 10px;cursor:pointer}
+.iris-walk [data-auto] label:has([data-only]) {border:1px solid;border-radius:18px}
+.iris-walk [data-auto] label:has([data-only]:checked) {background:var(--ink);color:white}
+.iris-walk .flora-preview {display:flex;align-items:center;gap:12px;width:100%;padding:5px 10px;text-align:left;overflow-wrap:anywhere}
+.flora-preview img {width:64px;height:60px;object-fit:contain;flex:none}
+.flora-preview small:not(.flora-range) {font-size:11px;color:var(--gray)}
+.flora-preview i,.flora-preview small {display:block;font-size:13px;letter-spacing:0}
+dialog [data-record] img {max-height:22svh}
+dialog [data-record] figcaption {font-size:12px;color:var(--gray)}
+.iris-walk .mode-bar [aria-pressed=true] {opacity:1}
+.iris-walk .row.beds button {display:grid;justify-items:center;border:none;gap:5px}
+.iris-walk .row.beds .glyph {width:64px;height:64px;stroke-width:1.2}
+.iris-walk .muted {font-size:15px}
+.iris-walk .mode-bar:has([data-stop][hidden]) button {flex:1;flex-direction:column;padding:16px;gap:8px;border-radius:3px}
+.iris-walk .mode-bar:has([data-stop][hidden]) .glyph {width:68px;height:68px;stroke-width:1.25}
+.iris-walk .row[data-alternatives] button {border:none;text-decoration:underline;text-underline-offset:3px;padding:5px 8px;font-size:15px}
+.iris-walk .row[data-alternatives] {justify-content:center}
+@media(max-width:850px){
+  body:not([data-screen=home]) header {display:flex;flex-direction:column;gap:4px}
+  header nav {width:100%;justify-content:space-around}
+  header nav a {flex-direction:column;font-size:14px;gap:2px}
+  .iris-walk .mode-bar button {padding:8px;font-size:15px;gap:4px}
+  .iris-walk .mode-bar button .glyph {width:21px;height:21px}
+}
+@media(max-width:700px),(max-aspect-ratio:4/5){
+  body[data-screen=home] {grid-template-columns:1fr;grid-template-rows:auto auto auto;align-content:center;gap:3svh;padding:4svh 2vw}
+  .frontispiece {grid-area:1/1;height:clamp(220px,46svh,520px)}
+  [data-screen=home] h1 {grid-area:2/1;font-size:min(15vw,9svh)}
+  [data-screen=home] header {grid-area:3/1;padding:0}
+  [data-screen=home] nav {row-gap:6svh}
+  [data-screen=home] nav a {font-size:clamp(12px,3.6vw,16px)}
+  [data-screen=home] nav .glyph {width:30px;height:30px}
+}
+@media(prefers-reduced-motion:reduce){.glyph{transition:none}}

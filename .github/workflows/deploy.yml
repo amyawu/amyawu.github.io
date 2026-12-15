@@ -105,12 +105,12 @@ jobs:
       - name: Publish standalone demos without Jekyll transformations
         run: |
           mkdir -p _site/assets/html
-          rm -rf _site/assets/html/{magpie,dove}
-          cp -R assets/html/{magpie,dove} _site/assets/html/
-          for file in magpie/{index.html,sim.js,ui.js} dove/{index.html,assets/app.js,assets/refs.js,assets/lib/cytoscape.min.js,vault/bundle.json}; do
+          rm -rf _site/assets/html/{magpie,dove,iris}
+          cp -R assets/html/{magpie,dove,iris} _site/assets/html/
+          for file in iris/{index.html,game.js,sketch.html,iris-icon.svg,offline.js} magpie/{index.html,sim.js,ui.js} dove/{index.html,assets/app.js,assets/refs.js,assets/lib/cytoscape.min.js,vault/bundle.json}; do
             test -s "_site/assets/html/$file" || { echo "Missing demo file: $file"; exit 1; }
           done
-          for demo in magpie dove; do
+          for demo in magpie dove iris; do
             diff -qr "assets/html/$demo" "_site/assets/html/$demo"
           done
       - name: Deploy 🚀
