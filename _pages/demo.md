@@ -148,10 +148,10 @@ search: false
   <a class="slot" style="--ink:#7152b0" href="{{ '/assets/html/iris/' | relative_url }}">
     <span class="orb" aria-hidden="true"><span class="burst"></span>
       <svg class="mark" viewBox="0 0 48 48" style="transform-origin:bottom center"><defs><clipPath id="IRIS-top"><path d="M0 0H48V11L0 31Z"/></clipPath><clipPath id="IRIS-base"><path d="M0 37L48 17V48H0Z"/></clipPath></defs>
-        <g clip-path="url(#IRIS-top)"><path d="M19 17C16 11 20 5 24 3C28 5 32 11 29 17M15 23Q6 22 4 12Q15 10 21 18M33 23Q42 22 44 12Q33 10 27 18"/>
-  <path d="M24 21C16 17 9 22 9 30Q18 33 24 21Q30 33 39 30C39 22 32 17 24 21ZM24 24V45M24 44Q14 43 11 36Q20 35 24 44M24 41Q28 34 37 34Q33 41 24 41"/>
-  <circle cx="24" cy="19" r="1.7" fill="currentColor" stroke="none"/></g>
-        <g clip-path="url(#IRIS-base)"><path d="M4 20Q14 17 24 23Q34 17 44 20V41Q34 38 24 44Q14 38 4 41ZM24 23V44M30 28L38 26M30 34L38 32M11 35L17 36"/></g>
+        <g clip-path="url(#IRIS-top)"><path d="M10 9C14 1 26 3 28 12C29 17 35 19 37 28L43 44L27 31C16 32 9 26 11 16"/>
+  <path d="M10 9Q2 11 6 21Q7 16 14 14Q14 11 10 9ZM16 19Q26 16 34 29Q23 28 16 19ZM18 30L16 35M12 35H26"/>
+  <circle cx="18.5" cy="10.5" r="1.8" fill="currentColor" stroke="none"/></g>
+        <g clip-path="url(#IRIS-base)"><path d="M4 20Q14 17 24 23Q34 17 44 20V41Q34 38 24 44Q14 38 4 41ZM24 23V44M10 35L18 36"/><path d="M31 36Q30 27 39 26Q39 33 31 34Z" stroke-width="2.1"/></g>
         <path d="M2 33L46 15" stroke-width="2"/></svg>
     </span>
     <span class="plank" aria-hidden="true"><svg class="impact" viewBox="0 0 120 30"><path d="M30 26L14 22M35 20L25 9M90 26L106 22M85 20L95 9"/></svg></span>
