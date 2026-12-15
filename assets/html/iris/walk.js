@@ -85,7 +85,7 @@ export function walk(root, api) {
     </div>
     <div data-map hidden></div>
     <details data-legend><summary>Map key & nearby plants</summary>
-      <p class="muted">♫ Listen for wind and rustling leaves. Enable local flora for chimes within 500 m. Follow petals to listen for one species. Keep volume low enough to hear your surroundings.</p>
+      <p class="muted">♫ Wind rises near local flora. Chimes begin within 65 m. One low bell marks the center of the rounded area, not an exact sighting. Follow petals to listen for one species. Keep volume low enough to hear your surroundings.</p>
       <p class="muted">Tap to move · WASD / arrows / stick · E or A to inspect</p>
       <p class="muted">◎ Reported areas · Tap a blip to follow petals · ➤ off-screen · ❀ Groups · <span data-fiction>✦ Fictional seeds ·</span> ○ Saved. Not exact sites.</p>
       <div data-records></div>
@@ -164,8 +164,8 @@ export function walk(root, api) {
   const audio=listening(listen,guide,()=>{
     const point=session?.fix;
     if (!point || document.hidden || fast || passenger.checked) return null;
-    if (!session.manual && Math.abs(Date.now()-point.time)>20000) return null;
-    return point;
+    if (session.manual) return {lat:point.lat,lon:point.lon};
+    return Math.abs(Date.now()-point.time)>20000 ? null : point;
   },api.notify);
   const awake=get('[data-awake]'), wakeButton=awake.querySelector('button');
   const wakeStatus=awake.querySelector('[role=status]');

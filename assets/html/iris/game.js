@@ -92,7 +92,7 @@ function find({id,habitat,clock,region='general',evidence}) {
   });
 }
 function home() {
-  page.innerHTML = `<img class="frontispiece" src="./iris.svg" alt="Iris in bloom, drawn in ink"><h1>IRIS<small>Identify, Record, Illustrate, Sow</small></h1>`;
+  page.innerHTML = `<img class="frontispiece" src="./iris.svg" alt="An Iris lorikeet perched on a flowering iris stem, drawn in ink"><h1>IRIS<small>Identify, Record, Illustrate, Sow</small></h1>`;
   if (location.pathname.startsWith('/assets/html/iris/')) page.insertAdjacentHTML('beforeend','<a class="back-demo" href="../../../demo/">← demo</a>');
 }
 let stick = [0,0];
@@ -287,7 +287,7 @@ function garden() {
 }
 function journal() {
   const entries = known().sort((a,b) => state.entries[b].first-state.entries[a].first);
-  page.innerHTML = `<div class="row spread"><h1>Field journal</h1><a class="button primary" href="./sketch.html?id=0">${icon('sketch')} Free drawing</a></div><div class="grid"></div>`;
+  page.innerHTML = `<div class="row spread"><h1>Field journal <img class="journal-mark" src="./iris-icon.svg" width="32" height="32" alt=""></h1><a class="button primary" href="./sketch.html?id=0">${icon('sketch')} Free drawing</a></div><div class="grid"></div>`;
   if (!entries.length && !state.studies?.length) $('.grid').innerHTML=`<section class="empty-journal"><img src="./iris.svg" alt=""><a href="#wander">Find your first specimen →</a></section>`;
   for (const i of entries) {
     const p = plants[i], e = state.entries[i], card = document.createElement('article');

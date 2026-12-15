@@ -59,7 +59,8 @@ body[data-screen=home] {
   min-height:100svh;max-width:1280px;margin:auto;padding:6svh 4vw;
 }
 [data-screen=home] main {display:contents}
-.brand img {filter:brightness(0)}
+.brand img, .journal-mark {filter:brightness(0)}
+.journal-mark {vertical-align:baseline;transform:scaleX(-1)}
 [data-screen=home] h1 small {display:block;font:italic clamp(15px,1.6vw,20px) Georgia,serif;letter-spacing:0;margin-top:10px}
 .back-demo {position:absolute;left:4vw;top:12px;font-size:15px;text-decoration:none}
 .frontispiece {grid-area:1/2/3/3;align-self:center;justify-self:center;width:100%;height:min(86svh,850px);object-fit:contain}
