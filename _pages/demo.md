@@ -100,4 +100,21 @@ search: false
   </div>
 </div>
 
+<div class="demo-card">
+  <div class="head">
+    <h3>DOVE <span class="expansion"><b>D</b>ocument, <b>O</b>rganize, <b>V</b>isualize, <b>E</b>xplore</span></h3>
+    <span class="meta">Runs in your browser</span>
+  </div>
+  <p>A quick way to map a new field from the papers you read. Add a paper and DOVE draws how it connects to the rest, grouped into themes:</p>
+  <ul>
+    <li><strong>Add papers</strong> by DOI (details and references fill in automatically), by dropping in a PDF, or by hand.</li>
+    <li><strong>Pull out a paper&rsquo;s references:</strong> drop a PDF and each reference becomes a ball you can drag onto a theme. A log flags duplicates.</li>
+    <li><strong>Copy a crash course:</strong> any paper gives a title, one-line summary and bullet points you can edit and copy.</li>
+  </ul>
+  <p>Nothing is stored: no account, no cookies, and your notes disappear when you close the tab unless you download them as Markdown files.</p>
+  <div class="actions">
+    <a class="btn-open" href="{{ '/assets/html/dove/' | relative_url }}">Open DOVE</a>
+  </div>
+</div>
+
 </div>

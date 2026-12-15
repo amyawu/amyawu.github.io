@@ -102,6 +102,11 @@ jobs:
         run: |
           npm install -g purgecss
           purgecss -c purgecss.config.js
+      - name: Verify standalone demo assets
+        run: |
+          for demo in magpie dove; do
+            diff -qr "assets/html/$demo" "_site/assets/html/$demo"
+          done
       - name: Deploy 🚀
         if: github.event_name != 'pull_request'
         uses: JamesIves/github-pages-deploy-action@v4
