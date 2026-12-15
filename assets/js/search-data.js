@@ -25,7 +25,7 @@ ninja.data = [{
           },
         },{id: "nav-demo",
           title: "demo",
-          description: "Interactive tools from my research that you can try in your browser.",
+          description: "Pop a bubble to open a project.",
           section: "Navigation",
           handler: () => {
             window.location.href = "/demo/";
