@@ -102,8 +102,14 @@ jobs:
         run: |
           npm install -g purgecss
           purgecss -c purgecss.config.js
-      - name: Verify standalone demo assets
+      - name: Publish standalone demos without Jekyll transformations
         run: |
+          mkdir -p _site/assets/html
+          rm -rf _site/assets/html/{magpie,dove}
+          cp -R assets/html/{magpie,dove} _site/assets/html/
+          for file in magpie/{index.html,sim.js,ui.js} dove/{index.html,assets/app.js,assets/refs.js,assets/lib/cytoscape.min.js,vault/bundle.json}; do
+            test -s "_site/assets/html/$file" || { echo "Missing demo file: $file"; exit 1; }
+          done
           for demo in magpie dove; do
             diff -qr "assets/html/$demo" "_site/assets/html/$demo"
           done
