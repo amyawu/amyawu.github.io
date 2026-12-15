@@ -1,16 +1,38 @@
 import {metres,reportedArea} from './flora.js';
 
-const windRange=150, chimeRange=65, arrivalRange=10;
+const windRange=150, chimeRange=65, fadeRange=22, arrivalRange=10;
+const species=row=>row.taxonId ?? row.name;
+
+// A repeatable pentatonic voice, independent of observation order and location.
+function voice(key) {
+  let hash=0;
+  for (const ch of String(key)) hash=(Math.imul(hash,31)+ch.charCodeAt(0))>>>0;
+  const scale=[329.63,392,440,523.25,587.33,659.25,783.99,880];
+  const pitch=scale[hash%scale.length];
+  const brightness=.009+.014*((hash>>>3)%17)/16;
+  const overtone=2.5+((hash>>>7)%97)/100;
+  return [[pitch,.093,4.6],[pitch*2.01,brightness,2.1],[pitch*overtone,.006,1.2]];
+}
 
 // Only use the rounded marker shown on the map, never the original observation.
-export function proximity(point,guide) {
-  let distance=Infinity, area=null;
+export function proximity(point,guide,found=new Set()) {
+  let distance=Infinity, windDistance=Infinity, target=null;
+  const arrivals=[];
+  const precise=(point?.error ?? 0)<=arrivalRange;
   if (point) for (const row of guide.tracking?[guide.featured()]:guide.rows) {
     if (!row) continue;
-    const marker=reportedArea(row), d=metres(point,marker);
-    if (d<distance) {distance=d;area=marker;}
+    const d=metres(point,reportedArea(row)), key=species(row);
+    windDistance=Math.min(windDistance,d);
+    if (found.has(key)) continue;
+    if (d<=arrivalRange && precise) {
+      found.add(key);
+      arrivals.push(row);
+    } else if (d<distance) {
+      distance=d;
+      target=row;
+    }
   }
-  return {point,area,distance};
+  return {point,target,distance,windDistance,arrivals,precise};
 }
 
 // Generate both layers locally. Slow gusts swell the lower band, while shorter,
@@ -22,7 +44,7 @@ export function soundscape(ctx,volume) {
     node.connect(output);
     return node;
   };
-  const master=gain(0,ctx.destination), air=gain(.22,master), bells=gain(0,master);
+  const master=gain(0,ctx.destination), air=gain(.22,master);
   const setVolume=value=>master.gain.setTargetAtTime(value,ctx.currentTime,.09);
   setVolume(volume);
   const noise=ctx.createBuffer(2,ctx.sampleRate*6,ctx.sampleRate);
@@ -49,51 +71,51 @@ export function soundscape(ctx,volume) {
   breeze(270,.14,.87,false);
   breeze(1950,.019,1.04,true);
 
-  const scale=[523.25,587.33,659.25,783.99,880];
-  let last=-1, next=0, previous=0, wind=0, visited=null;
-  function ring(frequency,arrival=false) {
+  let active=null, bells, next=0, previous=0, wind=0;
+  function ring(key) {
     const start=ctx.currentTime+.04;
-    // A single, lower bell with a long, consonant tail marks arrival.
-    const partials=arrival ? [[1,.106,7],[2,.04,5],[3,.017,3]] : [[1,.093,4.6],[2.01,.015,2.1],[2.73,.005,.9]];
-    for (const [ratio,level,decay] of partials) {
-      const tone=ctx.createOscillator(), envelope=gain(0,arrival?master:bells);
-      tone.frequency.value=frequency*ratio;
+    for (const [frequency,level,decay] of voice(key)) {
+      const tone=ctx.createOscillator(), envelope=gain(0,bells);
+      tone.frequency.value=frequency;
       envelope.gain.setValueAtTime(0,start);
-      envelope.gain.linearRampToValueAtTime(level,start+(arrival ? .08 : .04));
+      envelope.gain.linearRampToValueAtTime(level,start+.04);
       envelope.gain.exponentialRampToValueAtTime(.00001,start+decay);
       tone.connect(envelope);tone.start(start);tone.stop(start+decay+.01);
     }
   }
-  function update({point,area,distance}) {
+  function update({point,target,distance,windDistance,arrivals,precise}) {
     const now=ctx.currentTime;
-    const breezeLevel=Math.max(0,1-distance/windRange);
+    const breezeLevel=Math.max(0,1-windDistance/windRange);
     if (breezeLevel!==wind) {
       air.gain.setTargetAtTime(.22+.78*breezeLevel,now,1.6);
       wind=breezeLevel;
     }
-    // Keep the latch through GPS loss, feed refreshes and small position jumps.
-    const error=point?.error ?? 0;
-    if (visited && point && metres(point,visited)>35+error) visited=null;
-    const here=area && visited && metres(area,visited)===0;
-    const arrived=distance<=arrivalRange && error<=arrivalRange;
-    if (arrived && !here) {
-      visited=area;
-      ring(392,true);
+    const key=target && distance<chimeRange ? species(target) : null;
+    // Give the previous voice its own fade; a new species must not revive its tail.
+    if (key!==active) {
+      bells?.gain.setTargetAtTime(0,now,point ? .34 : .08);
+      bells=key===null ? null : gain(0,master);
+      active=key;
+      previous=0;
     }
-    const near=arrived || here ? 0 : Math.min(1,Math.max(0,(chimeRange-distance)/(chimeRange-arrivalRange)));
-    if (near!==previous) {
-      bells.gain.setTargetAtTime(near ? .08+.92*near : 0,now,near && previous ? .35 : .08);
-      previous=near;
-    }
-    if (near && now>=next) {
-      last=(last+1+Math.floor(Math.random()*3))%scale.length;
-      ring(scale[last]);
-      next=now+4.5+(1-near)*4+Math.random()*1.5;
+    if (arrivals.length) next=now+2;
+    if (bells) {
+      const approach=Math.min(1,(chimeRange-distance)/(chimeRange-fadeRange));
+      const fade=precise ? Math.min(1,(distance-arrivalRange)/(fadeRange-arrivalRange)) : 1;
+      const level=(.08+.92*approach)*fade;
+      if (level!==previous) {
+        bells.gain.setTargetAtTime(level,now,previous ? .35 : .08);
+        previous=level;
+      }
+      if (now>=next) {
+        ring(active);
+        next=now+4.5+(1-approach)*4+Math.random()*1.5;
+      }
     }
     if (!point) return 'Wind · waiting for GPS';
-    if (!area) return 'Quiet wind · no local records';
-    if (arrived || here) return 'Wind · at flora marker';
-    if (near) return 'Wind + chimes';
+    if (!Number.isFinite(windDistance)) return 'Quiet wind · no local records';
+    if (bells) return `Wind + chimes · ${target.common || target.name}`;
+    if (windDistance<=arrivalRange) return 'Wind · at flora marker';
     return breezeLevel ? 'Wind · nearby flora' : 'Quiet wind';
   }
   return {update,setVolume};
@@ -103,16 +125,38 @@ export function listening(root,guide,currentPoint,notify) {
   const button=root.querySelector('button'), slider=root.querySelector('input');
   const status=root.querySelector('span');
   const Audio=window.AudioContext || window.webkitAudioContext;
-  let context,mix,timer;
+  const found=new Set();
+  const notice=root.parentElement.querySelector('[data-arrival]');
+  let context,mix,timer,hideTimer;
+  function dismiss() {
+    clearTimeout(hideTimer);
+    notice.hidden=true;
+  }
+  notice.querySelector('button').onclick=dismiss;
+  function announce(rows) {
+    dismiss();
+    const names=rows.slice(0,2).map(row=>row.common || row.name).join(' · ');
+    notice.querySelector('span').textContent=`Reached ${names}${rows.length>2 ? ` + ${rows.length-2} more` : ''} · reported area`;
+    notice.hidden=false;
+    notice.getAnimations().forEach(animation=>animation.cancel());
+    hideTimer=setTimeout(()=>{
+      if (notice.matches(':focus-within') || !notice.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return dismiss();
+      const fade=notice.animate({opacity:[1,0]},650);
+      fade.onfinish=dismiss;
+    },5000);
+  }
   const volume=()=>Number(slider.value)/100;
   slider.oninput=()=>mix?.setVolume(volume());
   slider.onkeydown=event=>{if (event.key.startsWith('Arrow')) event.stopPropagation();};
   function tick() {
-    const text=mix.update(proximity(currentPoint(),guide));
+    const nearby=proximity(currentPoint(),guide,found);
+    const text=mix.update(nearby);
+    if (nearby.arrivals.length) announce(nearby.arrivals);
     if (text!==status.textContent) status.textContent=text;
   }
   function stop() {
     clearInterval(timer);
+    dismiss();
     const old=context;
     context=mix=null;
     old?.close().catch(()=>{});
@@ -136,5 +180,5 @@ export function listening(root,guide,currentPoint,notify) {
       stop();notify('Could not start audio. Tap Listen to retry.');
     }
   };
-  return {stop};
+  return {stop,endWalk(){stop();found.clear();}};
 }
