@@ -83,9 +83,10 @@ export function walk(root, api) {
       <input hidden type="range" min="0" max="100" value="40" aria-label="Listening volume">
       <span></span>
     </div>
+    <div data-arrival hidden><span role="status"></span><button type="button" aria-label="Dismiss flora notice">×</button></div>
     <div data-map hidden></div>
     <details data-legend><summary>Map key & nearby plants</summary>
-      <p class="muted">♫ Wind rises near local flora. Chimes begin within 65 m. One low bell marks the center of the rounded area, not an exact sighting. Follow petals to listen for one species. Keep volume low enough to hear your surroundings.</p>
+      <p class="muted">♫ Wind rises near local flora. Each species has a tone within 65 m. It fades as you reach the marker and stays quiet for this walk. The marker is a rounded report, not an exact sighting. Follow petals to listen for one species. Keep volume low enough to hear your surroundings.</p>
       <p class="muted">Tap to move · WASD / arrows / stick · E or A to inspect</p>
       <p class="muted">◎ Reported areas · Tap a blip to follow petals · ➤ off-screen · ❀ Groups · <span data-fiction>✦ Fictional seeds ·</span> ○ Saved. Not exact sites.</p>
       <div data-records></div>
@@ -330,7 +331,7 @@ export function walk(root, api) {
   }
 
   function stop(text = 'Location stopped. Your satchel stays here until you leave.', switching=false) {
-    audio.stop();
+    audio.endWalk();
     resetWake();
     map.clear(!switching);
     const old = session;

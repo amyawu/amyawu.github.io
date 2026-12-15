@@ -92,6 +92,9 @@ body[data-screen=home] {
 .iris-walk [data-listen] input {width:110px;min-height:36px;cursor:pointer}
 .iris-walk [data-listen] span {font-style:italic;color:var(--gray)}
 .iris-walk [data-listen] span:empty {display:none}
+.iris-walk [data-arrival]:not([hidden]) {position:fixed;z-index:20;bottom:max(22px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;width:max-content;max-width:92vw;padding:4px 6px 4px 16px;background:white;border:1px solid;border-radius:12px;box-shadow:0 3px 14px #0002;font:italic 16px Georgia,serif;overflow-wrap:anywhere}
+.iris-walk [data-arrival] span {margin:0}
+.iris-walk [data-arrival] button {border:0;padding:0;min-width:44px;min-height:44px;font-size:24px}
 .iris-walk [data-awake] span:last-child {color:var(--gray)}
 .iris-walk [data-auto] [data-notice] {border:0;margin:5px auto 16px;padding:0;max-width:50ch;font-size:14px;color:var(--gray)}
 .iris-walk [data-notice] p {text-align:left}

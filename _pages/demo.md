@@ -170,7 +170,8 @@ search: false
     active.classList.remove('popped');
     active = null;
   }
-  window.addEventListener('pagehide', reset);
+  window.addEventListener('pagehide', () => clearTimeout(timer));
+  window.addEventListener('pageshow', event => { if (event.persisted) reset(); });
   shelf.addEventListener('click', event => {
     const slot = event.target.closest('a');
     if (!slot || event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
@@ -178,7 +179,7 @@ search: false
     event.preventDefault();
     if (active) return;
     active = slot;
-    timer = setTimeout(() => { reset(); location.assign(slot.href); }, 730);
+    timer = setTimeout(() => location.assign(slot.href), 730);
     slot.classList.add('popped');
     const icon = slot.querySelector('.mark');
     const drop = slot.querySelector('.plank').getBoundingClientRect().top - icon.getBoundingClientRect().bottom;
