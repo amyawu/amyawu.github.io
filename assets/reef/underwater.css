@@ -1,3 +1,4 @@
+/* Keep this file outside jekyll-minifier: it splits custom property names in calc(). */
 #ocean .sea-side {
   --hab-z: clamp(0, var(--depth, 0), 1);
   --hab-phase: -2s;
