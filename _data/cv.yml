@@ -1,8 +1,8 @@
 - title: Research Focus
   type: list
   contents:
-    - I design <strong>autonomous AI systems for scientific discovery</strong> — experimental design and workflows for national user facilities. My work spans <strong>large language models &amp; agentic AI</strong>, <strong>computer vision</strong>, <strong>materials machine learning</strong>, and <strong>mixed-methods CS-education</strong> research.
-    - My research statement centers on <strong>user reliability for hardware&ndash;software tools</strong>, with a focus on making them both <strong>fast</strong> and <strong>accurate</strong>.
+    - I study <strong>scientific hardware&ndash;software co-design</strong>, focusing on the <strong>speed and accuracy</strong> scientists need to rely on their tools.
+    - My work spans large language models &amp; agentic AI, computer vision, materials machine learning, and mixed-methods CS-education research.
     - Seeking a <strong>PhD position starting Fall 2027</strong>.
 
 - title: Education
@@ -54,15 +54,17 @@
   type: time_table
   contents:
     - title: Incoming
+      anchor: llnl
       institution: Lawrence Livermore National Laboratory
-      year: Spring 2027
+      year: January 2027
       location: Livermore, CA
-    - title: Research Intern — 3D Magnetics
+    - title: Research Assistant — 3D Magnetics
+      anchor: lbl
       institution: Advanced Light Source, Lawrence Berkeley National Laboratory
-      year: 2026 – now
+      year: 2026
       location: Berkeley, CA
       description:
-        - Building 3D magnetic models of quadrupole and BendA magnets for beamline diagnostics, supporting the Advanced Light Source upgrade (ALS-U).
+        - Built 3D magnetic models of quadrupole and BendA magnets for beamline diagnostics, supporting the Advanced Light Source upgrade (ALS-U).
         - Publication in progress.
     - title: Department of Energy Intern — LLMs &amp; Agentic AI
       institution: Advanced Light Source, Lawrence Berkeley National Laboratory
@@ -72,12 +74,14 @@
         - Benchmarked and visualized commercial frontier, reasoning-specific, and lab-hosted LLMs.
         - Co-authored a DOE workshop report on agentic AI for user facilities (<em>Synchrotron Radiation News</em>).
     - title: DOE SULI Intern — Materials Machine Learning
+      anchor: anl
       institution: Argonne National Laboratory
       year: 2025
       location: Lemont, IL
       description:
         - Built ML property-prediction models over the Materials Project database using featurization and UMAP visualization.
     - title: Amazon SURE Intern — TokenProbe
+      anchor: amazon-sure
       institution: Columbia University
       year: 2024
       location: New York, NY
@@ -90,6 +94,7 @@
       description:
         - Led a team of six building GUTSS, an AI tool teaching K-12 shark anatomy via semantic segmentation (Meta SAM + GroundingDINO); published at SIGCSE 2024.
     - title: Earlier research — Vision, Robotics &amp; Mixed Methods
+      anchor: earlier-research
       institution: RWTH Aachen · Dartmouth (Leadership Alliance) · UF Data Studio &amp; PRISEM
       year: 2021 – 2024
       description:
