@@ -186,6 +186,109 @@
     return {resize, sync, progress: fraction => reading.setAttribute('stroke-dasharray', `${fraction} 1`)};
   }
 
+  // Temporary impulses layer over the existing sway and ascent, without moving hit boxes.
+  function currents(ocean, reduced) {
+    const active = new Map();
+    const layers = Array.from(ocean.querySelectorAll('.hab-far, .hab-reef'), reef => {
+      const plants = reef.querySelectorAll('g');
+      if (reef.classList.contains('hab-far')) return {reef, plants};
+      const floor = reef.querySelector(':scope > path');
+      const length = floor.getTotalLength();
+      return {reef, plants,
+        bed: Array.from({length: 48}, (_, i) => floor.getPointAtLength(length * i / 47))};
+    });
+    let start, end, frame, lastDust = 0, margin = 0;
+    function clear() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      start = end = null;
+      for (const animation of active.values()) animation.cancel();
+      active.clear();
+      ocean.querySelectorAll('.sea-silt').forEach(grain => grain.remove());
+    }
+    function animate(node, frames, duration) {
+      const animation = node.animate(frames, {duration, easing: 'ease-out'});
+      active.set(node, animation);
+      animation.onfinish = () => {
+        active.delete(node);
+        if (node.classList.contains('sea-silt')) node.remove();
+      };
+    }
+    function sweep(now) {
+      frame = 0;
+      const dx = end.clientX - start.clientX, dy = end.clientY - start.clientY;
+      const length = Math.hypot(dx, dy);
+      const power = Math.min(1, length / Math.max(12, end.timeStamp - start.timeStamp));
+      const {clientX: x, clientY: y} = start;
+      start = end;
+      if (!length) return;
+      // Distance to the whole stroke, so a quick pass cannot skip a thin stem.
+      function distance(cx, cy) {
+        const t = Math.max(0, Math.min(1, ((cx-x)*dx + (cy-y)*dy) / (length*length)));
+        return Math.hypot(cx-x-t*dx, cy-y-t*dy);
+      }
+      const push = (dx || dy) > 0 ? 1 : -1;
+      for (const {reef, plants, bed} of layers) {
+        const r = reef.getBoundingClientRect();
+        if (Math.max(y, y + dy) < r.top || Math.max(x, x + dx) < r.left || Math.min(x, x + dx) > r.right) continue;
+        for (const plant of plants) {
+          if (active.has(plant)) continue;
+          const b = plant.getBoundingClientRect();
+          const near = [0.16, .34, .5, .7, .88].some(t => distance(b.left + b.width / 2, b.top + b.height * t) < Math.max(18, b.width * .52));
+          if (near) {
+            const angle = push * (3 + power * 7);
+            animate(plant, {rotate: ['0deg', `${angle}deg`, `${-angle * .32}deg`, `${angle * .1}deg`, '0deg']}, 1150);
+          }
+        }
+        if (!bed || now - lastDust < 105 || y + Math.max(0, dy) < r.top + .75 * r.height) continue;
+        const p = bed.find(p => distance(r.left + p.x * r.width / 240, r.top + p.y * r.height / 320) < 10);
+        if (!p) continue;
+        lastDust = now;
+        for (let i = 0; i < 4; i++) {
+          const grain = document.createElementNS(reef.namespaceURI, 'circle');
+          grain.setAttribute('class', 'sea-silt');
+          grain.setAttribute('cx', p.x + Math.random() * 14 - 7);
+          grain.setAttribute('cy', p.y);
+          grain.setAttribute('r', .7 + Math.random() * 1.1);
+          reef.append(grain);
+          const drift = push * (6 + Math.random() * 23);
+          animate(grain, {translate: ['0px 0px', `${drift / 2}px -${9 + Math.random() * 26}px`, `${drift}px 2px`],
+            opacity: [.85, .5, 0]}, 650 + Math.random() * 550);
+        }
+      }
+    }
+    window.addEventListener('pointermove', e => {
+      if (!e.isPrimary || e.buttons || e.pointerType === 'touch' || ocean.hidden || reduced.matches ||
+          ocean.classList.contains('is-static') || innerWidth < 1080 || document.hidden) {
+        start = null;
+        cancelAnimationFrame(frame);
+        frame = 0;
+        return;
+      }
+      if (!start || start.pointerId !== e.pointerId || e.timeStamp - start.timeStamp > 180) start = e;
+      end = e;
+      if (Math.min(start.clientX, e.clientX) > margin && Math.max(start.clientX, e.clientX) < innerWidth - margin) {
+        start = e;
+        return;
+      }
+      const bubble = e.target.closest('.sea-bubble');
+      if (bubble && !bubble.matches(':focus,.sea-held,.sea-pressed')) {
+        const face = bubble.firstElementChild;
+        if (!active.has(face)) {
+          const dx = e.clientX - start.clientX, dy = e.clientY - start.clientY;
+          const scale = 8 / Math.max(8, Math.hypot(dx, dy));
+          if (dx || dy) animate(face, {translate: ['0px 0px', `${dx*scale}px ${dy*scale}px`, `${-dx*scale*.25}px ${-dy*scale*.25}px`, '0px 0px']}, 640);
+        }
+      }
+      if (!frame) frame = requestAnimationFrame(sweep);
+    }, {passive: true});
+    reduced.addEventListener('change', clear);
+    document.addEventListener('visibilitychange', clear);
+    document.documentElement.addEventListener('pointerleave', clear);
+    window.addEventListener('blur', clear);
+    return {clear, resize(gutter) { margin = gutter + 24; clear(); }};
+  }
+
   function mount() {
     const ocean = document.getElementById('ocean');
     const links = ocean?.querySelector('#sea-links')?.content;
@@ -198,7 +301,9 @@
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const pause = ocean.querySelector('.sea-motion');
     const surface = navbar && waterline(navbar, ocean, reduced);
+    const current = currents(ocean, reduced);
     function setStill(still) {
+      if (still) current.clear();
       ocean.classList.toggle('is-static', still);
       pause.setAttribute('aria-pressed', String(still));
       pause.title = still ? 'Resume underwater motion' : 'Pause underwater motion';
@@ -297,6 +402,11 @@
       const link = document.importNode(item.source, false);
       const follow = () => {
         link.click();
+        if (link.hasAttribute('data-cv') && link.pathname === location.pathname) {
+          navigating = false;
+          reset();
+          hideTip();
+        }
       };
       if (reduced.matches || ocean.classList.contains('is-static') || link.target) follow();
       else setTimeout(follow, 165);
@@ -330,16 +440,16 @@
       order: Math.random(), phase: Math.random(), speed: Math.random(),
       candidates: Array.from({length: 28}, () => [Math.random(), Math.random()])
     });
-    scatter('a[data-demo][href]').forEach((source, i) => {
+    scatter('a[data-demo][href], a[data-cv][href]').forEach((source, i) => {
       const rail = rails[i % 2];
       const node = make('button', 'sea-bubble', rail.node);
       node.type = 'button';
       const face = make('span', 'sea-pearl', node);
       face.setAttribute('aria-hidden', 'true');
       const copy = source.cloneNode(true);
-      const glyph = copy.querySelector('svg');
+      const glyph = copy.querySelector('svg, img');
       if (glyph) face.append(glyph);
-      const label = copy.textContent.trim();
+      const label = copy.textContent.trim() + (source.hasAttribute('data-cv') ? ' · CV' : '');
       if (!glyph) face.textContent = label.slice(0, 2);
       const item = { node, rail, source, label, count: 0, goal: 2 + Math.floor(Math.random() * 4),
         ...position(), size: 44 + Math.random() * 11, sway: Math.random() * 2 - 1 };
@@ -429,8 +539,8 @@
       // control. The ordinary links are always available in the main content.
       if (!paths) {
         const n = Math.min(all.length, Math.floor(room / 56));
-        const items = [...rail.bubbles.slice(0, Math.ceil(n * .43)),
-                       ...rail.stars.slice(0, n - Math.ceil(n * .43))];
+        const count = Math.ceil(n * rail.bubbles.length / all.length);
+        const items = [...rail.bubbles.slice(0, count), ...rail.stars.slice(0, n - count)];
         const step = room / items.length;
         paths = items.sort((a,b) => a.order - b.order).map((item,i) => {
           const size = Math.min(item.size, width, step - 8);
@@ -451,7 +561,9 @@
         if (x < width * .82 && x + w > width * .58 && y < fishY + 24 &&
             y + h > fishY - 36 - height * .03) fishClear = false;
         if (!item.source) continue;
-        const period = 12 + rise / 12 + item.speed * 8;
+        // Aim for 3–5 px/s, with a slow minimum cycle in cramped gutters.
+        const period = Math.max(12, rise / (3 + 2 * item.speed));
+        node.style.setProperty('--drift', `${6 + item.phase * 4}s`);
         node.style.width = node.style.height = px(size);
         node.style.setProperty('--rise', px(-rise));
         node.style.setProperty('--sway', px(sway));
@@ -481,6 +593,7 @@
       ocean.style.setProperty('--gutter', px(gutter));
       ocean.style.setProperty('--sea-top', px(top));
       ocean.style.setProperty('--sea-bottom', px(bottom));
+      current.resize(gutter);
       surface?.resize(w, gutter);
       rails.forEach((rail, i) => place(rail, i, gutter, h - top - bottom));
       positionTip();
