@@ -3,7 +3,8 @@ import {state, save, backup, restore, plantStudy} from './save.js';
 import {atlas} from './atlas.js';
 import {stage,bloom,bloomColor,bloomHours,hour,care,condition,ready,canWater,water} from './growth.js';
 import {cottage,washedFlower} from './cottage.js';
-import {drawStudy as paintStudy,pressedPalette,studyGenes} from './sketch-growth.js';
+import {drawStudy as paintStudy,pressedPalette,studyGenes,regionalThumbnail} from './sketch-growth.js';
+import {regional,regionalByKey,regionalNote,growthForm} from './regional.js';
 import {register,archive,recordSeed,herbarium,pressPetal} from './herbarium.js';
 import {walk, localOnlyEnabled} from './walk.js';
 
@@ -182,7 +183,7 @@ function growing(b) {
     return `<svg viewBox="0 0 200 140" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M46 120Q104 111 155 120M66 123L93 122M114 123L132 124${remains}"/></svg>`;
   }
   const n = stage(b);
-  if (b.study) return '<canvas class="study-plant" width="392" height="280" role="img" aria-label="Plant grown from your sketch"></canvas>';
+  if (b.study) return `<canvas class="study-plant" width="392" height="280" role="img" aria-label="${regionalByKey.has(b.study)?'Regional garden study':'Plant grown from your sketch'}"></canvas>`;
   if (n === 2) return washedFlower(b.i,bloomColor(state,b));
   return `<svg viewBox="0 0 200 140" stroke="currentColor" stroke-width="1.2" fill="none"><path d="M56 120 Q97 113 148 119 M72 123 Q92 120 127 123 M96 118 Q104 90 98 74 C79 75 67 65 59 49 Q89 49 98 74 Q110 53 140 55 Q127 75 98 74 M97 74 L72 57 M99 74 L130 59 ${n?'M98 75 Q88 50 102 25 Q123 13 133 18 Q126 31 102 25 M94 48 Q59 52 55 19 Q86 23 94 48 M63 27 L94 48 M95 56 Q107 32 150 32 Q139 55 95 56 M96 55 L140 37':''}"/></svg>`;
 }
@@ -214,6 +215,14 @@ function geneClipboard(sheet,bed,name,record) {
       if (genes.tiers) line('Tiers',genes.tiers.length);
       if (genes.spikes) line('Spikes',genes.spikes);
       if (genes.waves) line('Vine turns',(genes.waves/2).toFixed(2));
+      if (genes.plan) {
+        const {tree,rosette,cactus,stems}=genes.plan;
+        line(tree?'Branches':rosette?'Rosettes':cactus?'Pad pairs':'Stems',stems.length);
+        if (!tree && !rosette && !cactus) stems.forEach((stem,i)=>{
+          const petals=stem.whorls.flat().length;
+          line(`Stem ${i+1}`,`${stem.florets.length?`${stem.florets.length} florets`:`${petals} petals`} · opens at ${Math.round(stem.opening*100)}%`);
+        });
+      }
       if (genes.heads) {
         line('Flower heads',genes.heads.length);
         line('Markings',genes.markings);
@@ -236,12 +245,34 @@ function geneClipboard(sheet,bed,name,record) {
   };
 }
 
+function regionalSeeds(index) {
+  const shelf=document.createElement('details');
+  shelf.innerHTML=`<summary>Regional garden · ${regional.length} studies</summary>
+    <p class="muted">Grow a cultural study from anywhere. These are illustrations, not local sightings or claims of native range.</p>
+    <label>Plant and place <select></select></label><div></div><button>Plant study</button>`;
+  const select=shelf.querySelector('select');
+  for (const item of regional) select.add(new Option(`${item.name} · ${item.place}`,item.key));
+  select.onchange=()=>shelf.querySelector('div').replaceChildren(regionalNote(regionalByKey.get(select.value)));
+  select.onchange();
+  shelf.querySelector('button').onclick=()=>{
+    const {key:id,name}=regionalByKey.get(select.value);
+    const studies=state.studies??=[];
+    let item=studies.find(s=>s.id===id);
+    const fresh=!item;
+    if (fresh) {item={id,name};studies.push(item);}
+    if (!plantStudy(item,index,regionalThumbnail)) {if (fresh) studies.pop();return;}
+    modal.close();garden();
+  };
+  content.append(shelf);
+}
+
 function plot(index) {
   const b = state.beds[index];
   if (!b) {
     const seeds = known().filter(i => state.entries[i].seeds);
     dialog(`<p class="label">Plot 0${index+1}</p><h2>Seed satchel</h2><div class="row">${seeds.map(i => `<button data-seed="${i}">${plants[i].name} × ${state.entries[i].seeds}</button>`).join('') || '<p>Find a seed at a star on the map.</p><a class="button primary" href="#wander">Wander</a>'}</div>`);
-    const studies=state.studies?.filter(item=>item.thumbnail) || [];
+    regionalSeeds(index);
+    const studies=state.studies?.filter(item=>item.thumbnail && !regionalByKey.has(item.id)) || [];
     if (studies.length) {
       if (!seeds.length) content.querySelector('.row').replaceChildren();
       for (const study of studies) {
@@ -275,7 +306,9 @@ function plot(index) {
   const seedLeft=!study && b.growth===bloom && !b.harvest && (b.dead || status==='Fading');
   const watering=canWater(state,b);
   const color=bloomColor(state,b);
-  const actions=study ? `<a class="button" href="./sketch.html?flora=${study.id}">Open sketch</a>${grown?`<button id="cutting" ${b.harvest===state.day?'disabled':''}>Save cutting</button>`:''}<button id="lift">Return to journal</button>` :
+  const regionalPlant=regionalByKey.get(b.study);
+  const sketchLink=study && !regionalPlant?`<a class="button" href="./sketch.html?flora=${study.id}">Open sketch</a>`:'';
+  const actions=study ? `${sketchLink}${grown?`<button id="cutting" ${b.harvest===state.day?'disabled':''}>Save cutting</button>`:''}<button id="lift">Return to journal</button>` :
     (grown ? `<button id="harvest" ${b.harvest===state.day?'disabled':''}>Collect seed</button><button id="keep">Keep in herbarium</button>` : '')+sketch(b.i);
   dialog(`${growing(b)}<h2></h2><p>${status||stages[stage(b)]} · Planted ${new Date(b.at).toLocaleDateString()}</p>
     <small>${profile.label} · #${b.record} · Generation ${record.generation}${record.parent?` · Parent #${record.parent}`:''}</small>
@@ -292,6 +325,12 @@ function plot(index) {
     <p class="label">Move or swap with plot</p><div class="row">${state.beds.map((_,k) => `<button data-to="${k}" ${k===index?'disabled':''}>${k+1}</button>`).join('')}</div>`);
   const name=(study || plants[b.i]).name;
   content.querySelector('h2').textContent=name;
+  const story=regionalPlant || (study && regionalByKey.get(growthForm(name)));
+  if (story) {
+    const note=document.createElement('details');
+    note.innerHTML=`<summary>${regionalPlant?'Regional garden':'Related garden inspiration'} · ${story.place}</summary>`;
+    note.append(regionalNote(story));content.append(note);
+  }
   if (state.tester) geneClipboard(content.querySelector('.gene-sheet'),b,name,record);
   const done = () => {save();modal.close();garden();};
   content.dataset.health=status;

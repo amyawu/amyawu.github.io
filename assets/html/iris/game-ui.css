@@ -20,6 +20,9 @@ a:hover .glyph,button:hover .glyph,a:focus-visible .glyph {transform:translateY(
 .bed .plot-art {width:100%;height:auto;max-height:180px;stroke-width:1.1}
 .bed:hover .plant-plus,.bed:focus-visible .plant-plus {transform:translateY(-5px)}
 .stock small {margin-left:auto}
+dialog details:has(.regional-note) {margin:16px 0;text-align:left}
+dialog details select {display:block;max-width:100%;width:100%;padding:8px;font:inherit}
+.regional-note {font-size:16px;line-height:1.45}
 .gene-sheet {margin:16px 0;text-align:left}
 .gene-sheet summary {cursor:pointer;padding:10px 0}
 .gene-sheet .gene-paper {position:relative;border:1px solid;border-radius:8px;padding:20px 14px 12px;margin-top:10px}
@@ -42,7 +45,11 @@ a:hover .glyph,button:hover .glyph,a:focus-visible .glyph {transform:translateY(
 .arrangement>span svg,.arrangement>span img {width:100%;height:100%;object-fit:contain;stroke-width:8}
 .arrangement>svg {position:absolute;inset:0;width:100%}
 .cut-sketch {width:100%;height:100%;mask-size:contain;mask-repeat:no-repeat;mask-position:center;background:linear-gradient(hsl(var(--hue) 68% 38%),hsl(var(--hue) 74% 47%) 42%,#326a43 68%)}
-dialog .arrangement {width:156px}
+.arrangement canvas {position:absolute;left:-25%;top:-51%;width:150%;height:auto;pointer-events:none}
+.arrangement > span {pointer-events:none}
+dialog .arrangement {width:min(200px,70%);margin-top:38px}
+.vase-stems .row {flex-wrap:wrap;gap:6px;padding-block:6px;border-bottom:1px dotted var(--pale)}
+.vase-stems .row span {min-width:110px}
 .flower-picker button {width:29%;padding:4px;overflow-wrap:anywhere;font-size:14px}
 .flower-picker img {display:block;background:white}
 .pressed-petal {text-align:center;padding:12px;border:1px solid var(--pale);overflow-wrap:anywhere}

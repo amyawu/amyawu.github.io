@@ -24,7 +24,8 @@ export function archive(world,bed,ending) {
 export function plantName(world,b) {
   return b.study?world.studies.find(s=>s.id===b.study).name:plants[b.i].name;
 }
-export const sketchHue=id=>[279,339,213,20,164][id%5];
+const paletteIndex=id=>typeof id==='string'?id.charCodeAt(0)+id.length:id;
+export const sketchHue=id=>[279,339,213,20,164][paletteIndex(id)%5];
 export const washes=[
   ['#7952bc','#b78bf0',48], ['#b75e13','#f4b82e',48],
   ['#b53e77','#f08fac',55], ['#823e24','#c3733c',38],
@@ -53,7 +54,7 @@ function petalArt(item,index) {
   const hue=sketchHue(item.study);
   const [ink,wash,tip]=item.palette ?? (item.study?[`hsl(${hue} 55% 34%)`,`hsl(${hue} 68% 61%)`]:washes[item.i]);
   const id=`pressed-${index}`;
-  const shape=shapes[item.study?item.study%shapes.length:item.i];
+  const shape=shapes[item.study?paletteIndex(item.study)%shapes.length:item.i];
   return `<svg class="petal-print" viewBox="0 0 100 110" aria-hidden="true" fill="none" stroke="${ink}" stroke-width="1.2">
     ${item.palette?`<defs><linearGradient id="${id}" x2="0" y1="1" y2="0"><stop stop-color="${wash}"/><stop offset="1" stop-color="${tip}"/></linearGradient></defs>`:''}
     <path d="${shape}" fill="${item.palette?`url(#${id})`:wash}" fill-opacity="${item.palette?1:.74}"/><path d="M49 98Q56 54 49 26M50 89Q47 58 34 38M50 88Q56 61 65 39M51 71L42 48M52 73L59 54" opacity=".7"/>
