@@ -17,7 +17,7 @@ export function streetMap(root, api) {
     </button>
     <div class="flora-prompt"><button type="button" data-enable>❀ Enable local flora</button><span data-search role="status"></span></div>
     <div class="blips" aria-hidden="true"></div><div class="flora-cells"></div><div class="stick" aria-hidden="true" hidden><i></i></div>
-    <svg class="petal-trail" aria-hidden="true" hidden><g>${'<path d="M-7 0Q0 -9 8 0Q0 7 -7 0Z"/>'.repeat(12)}</g></svg>
+    <svg class="petal-trail" aria-hidden="true" hidden></svg>
     <button class="flora-blip" hidden></button>
     <button class="primary" id="inspect">Inspect</button>
     <a class="credits" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
@@ -51,7 +51,8 @@ export function streetMap(root, api) {
   }
 
   const blip=root.querySelector('.flora-blip');
-  const petals=root.querySelector('.petal-trail g');
+  const petals=root.querySelector('.petal-trail');
+  const streams=new Map();
   // Use the same approximate grid for nearby blips and the active trail.
   function project(row,world) {
     const area=reportedArea(row);
@@ -62,7 +63,7 @@ export function streetMap(root, api) {
   }
   function drawTarget(row,point) {
     blip.hidden=!row;
-    petals.parentNode.toggleAttribute('hidden',!row);
+
     if (!row) return;
     const {area,dx,dy}=point;
     const cx=frame.clientWidth/2, cy=frame.clientHeight/2;
@@ -79,14 +80,38 @@ export function streetMap(root, api) {
     blip.style.setProperty('--bearing',`${angle}deg`);
     blip.style.left=`${cx+(arrived?0:dx*scale)}px`;
     blip.style.top=`${cy+(arrived?0:dy*scale)}px`;
-    petals.setAttribute('transform',`translate(${cx} ${cy}) rotate(${angle})`);
-    const length=arrived?0:Math.hypot(dx,dy)*scale;
-    const step=Math.max(23,length/13);
-    for (const [i,path] of [...petals.children].entries()) {
-      const x=45+i*step;
-      path.style.display=x<length-19?'':'none';
-      path.setAttribute('transform',`translate(${x} ${i%2?4:-4}) rotate(${i%2?-26:26})`);
+  }
+
+  // Keep each stream mounted as the player moves so its stagger never restarts.
+  function drawPetals(points,width,height) {
+    const cx=width/2, cy=height/2, bearings=[], visible=new Set();
+    for (const {dx,dy,area} of points.sort((a,b)=>a.distance-b.distance)) {
+      const angle=Math.atan2(dy,dx);
+      if (bearings.some(other=>Math.cos(angle-other)>.94)) continue;
+      const scale=Math.min(1,(cx-24)/(Math.abs(dx)||1),(cy-(dy<0?82:98))/(Math.abs(dy)||1));
+      const length=Math.hypot(dx,dy)*scale;
+      if (length<44) continue;
+      const inset=Math.min(32,length*.32);
+      const travel=length-inset-16;
+      const key=`${area.lat}/${area.lon}`;
+      let stream=streams.get(key);
+      if (!stream) {
+        stream=document.createElementNS(petals.namespaceURI,'g');
+        stream.innerHTML=Array.from({length:6},(_,i)=>`<path style="--lag:${i*.32+bearings.length*.85}s;--step:${(i+1)/7};--lift:${i%2?-1:1}" d="M-6 0Q-3 -6 6 -1Q2 5 -6 0Z"/>`).join('');
+        streams.set(key,stream);
+        petals.append(stream);
+      }
+      stream.setAttribute('transform',`translate(${cx} ${cy}) rotate(${angle*180/Math.PI}) translate(${inset} 0)`);
+      stream.style.setProperty('--travel',`${travel}px`);
+      stream.style.setProperty('--curl',`${Math.min(10,travel*.12)}px`);
+      bearings.push(angle);
+      visible.add(key);
+      if (visible.size===3) break;
     }
+    for (const [key,stream] of streams) {
+      if (!visible.has(key)) {stream.remove();streams.delete(key);}
+    }
+    petals.toggleAttribute('hidden',!visible.size);
   }
 
   function drawRecords(world,left,top) {
@@ -94,7 +119,13 @@ export function streetMap(root, api) {
     const target=featured && project(featured,world);
     drawTarget(featured,target);
     const here=featured?[featured]:[];
-    const nearby=[];
+    const nearby=[], directions=[];
+    function offerTrail(point) {
+      if (!manual && fix.error>40) return;
+      const distance=metres(fix,point.area);
+      if (distance>10 && distance<=200) directions.push({...point,distance});
+    }
+    if (api.guide.tracking && target) offerTrail(target);
     const width=frame.clientWidth, height=frame.clientHeight;
     // The overview stays available even if every record lies outside the viewport.
     const groups=new Map();
@@ -104,7 +135,9 @@ export function streetMap(root, api) {
     halo.hidden=!overview.some(row=>!api.guide.saved(row));
     if (overview.length) groups.set('near',{rows:overview});
     for (const row of overview) {
-      const {dx,dy,area}=project(row,world);
+      const point=project(row,world);
+      if (!api.guide.tracking) offerTrail(point);
+      const {dx,dy,area}=point;
       const x=width/2+dx, y=height/2+dy;
       if (dx===target.dx && dy===target.dy) {
         if (row.id!==featured.id) here.push(row);
@@ -137,6 +170,7 @@ export function streetMap(root, api) {
       if (!groups.has(key)) groups.set(key,{lat,lon,rows:[]});
       groups.get(key).rows.push(row);
     }
+    drawPetals(directions,width,height);
     blip.onclick=()=>api.guide.reveal(here);
     // Fan dense sectors into two bunches, keeping each species in only one.
     const radius=Math.min(142,frame.clientWidth*.36,frame.clientHeight*.29);
@@ -275,6 +309,7 @@ export function streetMap(root, api) {
     root.hidden = true;
     halo.hidden=true;
     badges.clear(); cells.replaceChildren();
+    streams.clear(); petals.replaceChildren();
     tiles.clear();
     layer.replaceChildren();
   }

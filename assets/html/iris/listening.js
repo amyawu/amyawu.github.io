@@ -37,7 +37,7 @@ export function proximity(point,guide,found=new Set()) {
 
 // Generate both layers locally. Slow gusts swell the lower band, while shorter,
 // irregular bursts in the high band suggest individual leaves turning over.
-export function soundscape(ctx,volume) {
+export function soundscape(ctx,volume,heard=new Set()) {
   const gain=(level,output)=>{
     const node=ctx.createGain();
     node.gain.value=level;
@@ -71,9 +71,9 @@ export function soundscape(ctx,volume) {
   breeze(270,.14,.87,false);
   breeze(1950,.019,1.04,true);
 
-  let active=null, bells, next=0, previous=0, wind=0;
+  let active=null, bells, previous=0, wind=0;
   function ring(key) {
-    const start=ctx.currentTime+.04;
+    const start=ctx.currentTime;
     for (const [frequency,level,decay] of voice(key)) {
       const tone=ctx.createOscillator(), envelope=gain(0,bells);
       tone.frequency.value=frequency;
@@ -83,14 +83,14 @@ export function soundscape(ctx,volume) {
       tone.connect(envelope);tone.start(start);tone.stop(start+decay+.01);
     }
   }
-  function update({point,target,distance,windDistance,arrivals,precise}) {
+  function update({point,target,distance,windDistance,precise}) {
     const now=ctx.currentTime;
     const breezeLevel=Math.max(0,1-windDistance/windRange);
     if (breezeLevel!==wind) {
       air.gain.setTargetAtTime(.22+.78*breezeLevel,now,1.6);
       wind=breezeLevel;
     }
-    const key=target && distance<chimeRange ? species(target) : null;
+    const key=target && distance<=chimeRange ? species(target) : null;
     // Give the previous voice its own fade; a new species must not revive its tail.
     if (key!==active) {
       bells?.gain.setTargetAtTime(0,now,point ? .34 : .08);
@@ -98,18 +98,18 @@ export function soundscape(ctx,volume) {
       active=key;
       previous=0;
     }
-    if (arrivals.length) next=now+2;
+
     if (bells) {
       const approach=Math.min(1,(chimeRange-distance)/(chimeRange-fadeRange));
       const fade=precise ? Math.min(1,(distance-arrivalRange)/(fadeRange-arrivalRange)) : 1;
-      const level=(.08+.92*approach)*fade;
+      const level=(.32+.68*approach)*fade;
       if (level!==previous) {
         bells.gain.setTargetAtTime(level,now,previous ? .35 : .08);
         previous=level;
       }
-      if (now>=next) {
+      if (!heard.has(active)) {
+        heard.add(active);
         ring(active);
-        next=now+4.5+(1-approach)*4+Math.random()*1.5;
       }
     }
     if (!point) return 'Wind · waiting for GPS';
@@ -125,7 +125,7 @@ export function listening(root,guide,currentPoint,notify) {
   const button=root.querySelector('button'), slider=root.querySelector('input');
   const status=root.querySelector('span');
   const Audio=window.AudioContext || window.webkitAudioContext;
-  const found=new Set();
+  const found=new Set(), heard=new Set();
   const notice=root.parentElement.querySelector('[data-arrival]');
   let context,mix,timer,hideTimer;
   function dismiss() {
@@ -149,6 +149,7 @@ export function listening(root,guide,currentPoint,notify) {
   slider.oninput=()=>mix?.setVolume(volume());
   slider.onkeydown=event=>{if (event.key.startsWith('Arrow')) event.stopPropagation();};
   function tick() {
+    if (!mix) return;
     const nearby=proximity(currentPoint(),guide,found);
     const text=mix.update(nearby);
     if (nearby.arrivals.length) announce(nearby.arrivals);
@@ -173,12 +174,12 @@ export function listening(root,guide,currentPoint,notify) {
       slider.hidden=false;
       await audio.resume();
       if (context!==audio) return;
-      mix=soundscape(audio,volume());
+      mix=soundscape(audio,volume(),heard);
       tick();timer=setInterval(tick,250);
     } catch {
       if (audio && audio!==context) return;
       stop();notify('Could not start audio. Tap Listen to retry.');
     }
   };
-  return {stop,endWalk(){stop();found.clear();}};
+  return {stop,update:tick,endWalk(){stop();found.clear();heard.clear();}};
 }
