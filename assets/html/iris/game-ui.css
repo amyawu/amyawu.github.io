@@ -20,6 +20,14 @@ a:hover .glyph,button:hover .glyph,a:focus-visible .glyph {transform:translateY(
 .bed .plot-art {width:100%;height:auto;max-height:180px;stroke-width:1.1}
 .bed:hover .plant-plus,.bed:focus-visible .plant-plus {transform:translateY(-5px)}
 .stock small {margin-left:auto}
+.gene-sheet {margin:16px 0;text-align:left}
+.gene-sheet summary {cursor:pointer;padding:10px 0}
+.gene-sheet .gene-paper {position:relative;border:1px solid;border-radius:8px;padding:20px 14px 12px;margin-top:10px}
+.gene-paper::before {content:'';position:absolute;top:-7px;left:50%;transform:translateX(-50%);width:64px;height:12px;background:white;border:1px solid;border-radius:4px}
+.gene-paper dl {display:grid;grid-template-columns:auto minmax(0,1fr);margin:10px 0;font-size:15px;font-variant-numeric:tabular-nums}
+.gene-paper :is(dt,dd) {margin:0;padding:6px 0;border-bottom:1px dotted #aaa}
+.gene-paper dd {text-align:right;padding-left:10px;overflow-wrap:anywhere}
+.gene-paper textarea {box-sizing:border-box;width:100%;height:10em;font:13px monospace;margin:8px 0}
 [data-screen=cottage] main {max-width:960px;text-align:center}
 [data-screen=cottage] button[aria-pressed=true],.flower-picker button[aria-pressed=true] {background:var(--ink);color:white}
 .room {position:relative;isolation:isolate}
