@@ -86,7 +86,7 @@ export function walk(root, api) {
     <div data-arrival hidden><span role="status"></span><button type="button" aria-label="Dismiss flora notice">×</button></div>
     <div data-map hidden></div>
     <details data-legend><summary>Map key & nearby plants</summary>
-      <p class="muted">♫ Wind rises near local flora. Each species has a tone within 65 m. It fades as you reach the marker and stays quiet for this walk. The marker is a rounded report, not an exact sighting. Follow petals to listen for one species. Keep volume low enough to hear your surroundings.</p>
+      <p class="muted">♫ Each species chimes once per walk when you come within 65 m. Petals drift toward reports within 200 m. Follow petals to focus on one species. Markers are rounded reports, not exact sightings. Keep volume low enough to hear your surroundings.</p>
       <p class="muted">Tap to move · WASD / arrows / stick · E or A to inspect</p>
       <p class="muted">◎ Reported areas · Tap a blip to follow petals · ➤ off-screen · ❀ Groups · <span data-fiction>✦ Fictional seeds ·</span> ○ Saved. Not exact sites.</p>
       <div data-records></div>
@@ -114,6 +114,7 @@ export function walk(root, api) {
       if (!session?.manual) return;
       session.fix=p;
       feed.update();
+      audio.update();
     },
     find(item) {api.find(guide.encounter(item,session?.fix));}
   });
@@ -136,6 +137,7 @@ export function walk(root, api) {
     guide.preview(preview);
     release.hidden=!guide.tracking;
     map.redraw();
+    audio.update();
   });
   only.checked=toggle.checked && localOnlyEnabled();
   function changeMode() {
@@ -299,6 +301,7 @@ export function walk(root, api) {
       else if (timestamp - slowSince >= 15000) fast = false;
     }
     feed.update();
+    audio.update();
     message = 'Following GPS';
     if (s.showMap && !fast && !passenger.checked && !map.update(p)) {
       message = 'GPS active · no map coverage at this latitude.';
