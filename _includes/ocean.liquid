@@ -1,0 +1,114 @@
+<aside id="ocean" aria-label="Underwater demos and publications" hidden>
+<div class="sea-side sea-left" aria-hidden="true">
+  <svg class="hab-water" viewBox="0 0 240 800" preserveAspectRatio="none" focusable="false">
+    <defs>
+      <linearGradient id="hab-edge">
+        <stop stop-color="white"/><stop offset=".65" stop-color="white" stop-opacity=".85"/><stop offset="1" stop-color="white" stop-opacity="0"/>
+      </linearGradient>
+      <mask id="hab-fade" maskUnits="userSpaceOnUse" x="0" y="0" width="240" height="800"><path fill="url(#hab-edge)" d="M0 0H240V800H0Z"/></mask>
+      <linearGradient id="hab-water-tone" x2="0" y2="1">
+        <stop stop-color="currentColor" stop-opacity=".28"/><stop offset=".32" stop-color="currentColor" stop-opacity=".14"/><stop offset=".76" stop-color="currentColor" stop-opacity=".035"/><stop offset="1" stop-color="currentColor" stop-opacity=".16"/>
+      </linearGradient>
+      <linearGradient id="hab-glow" x2="0" y2="1">
+        <stop stop-color="white" stop-opacity="0"/><stop offset=".05" stop-color="white"/><stop offset=".45" stop-color="white" stop-opacity=".57"/><stop offset="1" stop-color="white" stop-opacity="0"/>
+      </linearGradient>
+      <g id="hab-rays-a">
+        <path d="M6 4H19L29 312H0Z" opacity=".68"/>
+        <path d="M39 3H72L106 526H30Z"/>
+      </g>
+      <g id="hab-rays-b">
+        <path d="M94 5H106L137 338H104Z" opacity=".72"/>
+        <path d="M133 3H158L207 448H142Z" opacity=".86"/>
+      </g>
+
+      <path id="hab-wash" fill="url(#hab-water-tone)" d="M0 0H240V800H0Z"/>
+      <g id="hab-air" fill="none" stroke="currentColor" stroke-width="1.35">
+        <circle cx="13" cy="68" r="6"/><path d="M10 67Q10 65 13 65"/><circle cx="27" cy="47" r="3.4"/><circle cx="18" cy="28" r="2"/><circle cx="24" cy="8" r="4.5"/>
+      </g>
+      <g id="hab-minnow">
+        <path d="M1 4Q10 8 11 12Q25 -3 42 13Q28 28 11 16L1 23Q5 14 1 4Z"/><path d="M29 9Q26 14 30 18"/><circle class="hab-dot" cx="35" cy="12" r="1.6"/>
+      </g>
+    </defs>
+    <g mask="url(#hab-fade)">
+      <use href="#hab-wash"/>
+      <g class="hab-day" fill="url(#hab-glow)">
+        <use class="hab-beam-a" href="#hab-rays-a"/><use class="hab-beam-b" href="#hab-rays-b"/>
+        <g class="hab-shimmer"><path/></g>
+      </g>
+    </g>
+  </svg>
+  <svg class="hab-far" viewBox="0 0 240 200" preserveAspectRatio="none" focusable="false"><path d="M-5 202Q28 148 70 181T173 185"/></svg>
+  <svg class="hab-fish" viewBox="0 0 44 26" focusable="false"><g class="hab-swim"><use href="#hab-minnow"/></g></svg>
+  <svg class="hab-reef" viewBox="0 0 240 320" preserveAspectRatio="none" focusable="false">
+    <g class="hab-kelp">
+      <path d="M37 280C67 227 11 179 36 121S32 59 24 38M34 127C9 95 17 65 24 38M32 180Q-2 155 6 114Q25 130 32 180M42 220C42 177 75 170 78 142Q85 180 46 213"/>
+    </g>
+    <g class="hab-fan">
+      <path d="M89 293Q96 262 85 240T86 202M90 254Q69 249 66 228M90 266Q117 254 112 225M108 249Q126 246 128 234"/>
+    </g>
+    <path d="M-5 287Q24 272 51 282T101 293M111 296Q135 294 158 313"/>
+  </svg>
+  <svg class="hab-breath" viewBox="0 0 40 80" focusable="false"><use href="#hab-air"/></svg>
+</div>
+<div class="sea-side sea-right" aria-hidden="true">
+  <svg class="hab-water" viewBox="0 0 240 800" preserveAspectRatio="none" focusable="false">
+    <g transform="translate(240 0) scale(-1 1)" mask="url(#hab-fade)">
+      <use href="#hab-wash"/>
+      <g class="hab-day" fill="url(#hab-glow)">
+        <use class="hab-beam-a" href="#hab-rays-a"/><use class="hab-beam-b" href="#hab-rays-b"/>
+        <g class="hab-shimmer"><path/></g>
+      </g>
+    </g>
+  </svg>
+  <svg class="hab-far" viewBox="0 0 240 200" preserveAspectRatio="none" focusable="false"><path d="M73 173Q115 152 157 166T245 105"/></svg>
+  <svg class="hab-fish" viewBox="0 0 44 26" focusable="false"><g class="hab-swim"><use href="#hab-minnow"/></g></svg>
+  <svg class="hab-reef" viewBox="0 0 240 320" preserveAspectRatio="none" focusable="false">
+    <g class="hab-frond">
+      <path d="M205 265Q191 234 202 194T195 110M202 194Q226 154 195 110M198 222C191 192 165 190 163 161Q157 198 194 217M200 242Q204 215 231 194Q229 219 206 234"/>
+    </g>
+    <g class="hab-fan">
+      <path d="M148 284Q125 259 139 226T132 173M135 242Q111 231 112 206M123 233Q109 232 101 224M142 217Q163 205 155 189M137 266Q166 261 171 224M164 246Q180 243 183 233"/>
+    </g>
+    <path d="M68 322Q93 293 136 287T193 268Q217 258 247 267M178 284Q191 277 201 278"/>
+  </svg>
+  <svg class="hab-breath" viewBox="0 0 40 80" focusable="false"><use href="#hab-air"/></svg>
+</div>
+
+  <template id="sea-links">
+  <a data-demo href="https://amyawu.github.io/als-language-model-evaluation/"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><clipPath id="sea-EMU-top"><path d="M0 0H48V11L0 31Z"/></clipPath><clipPath id="sea-EMU-base"><path d="M0 37L48 17V48H0Z"/></clipPath></defs>
+        <g clip-path="url(#sea-EMU-top)"><path d="M15 35Q19 23 14 17L4 15L13 10Q17 3 25 6L29 3L28 8L34 7L30 12Q33 17 27 22L28 32"/><circle cx="19" cy="11" r="1.7" fill="currentColor" stroke="none"/></g>
+        <g clip-path="url(#sea-EMU-base)"><path d="M8 18H41V43H8ZM14 36H22M14 30H20M26 32L30 36L37 27"/></g>
+        <path d="M2 33L46 15" stroke-width="2"/></svg>EMU</a>
+  <a data-demo href="https://tokenprobe.cs.columbia.edu/"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="20" cy="20" r="15"/><path d="M31 31L43 43M13 25V21M20 25V13M27 25V17"/></svg>TokenProbe</a>
+  <a data-demo href="{{ '/assets/html/magpie/' | relative_url }}"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><clipPath id="sea-MAGPIE-top"><path d="M0 0H48V11L0 31Z"/></clipPath><clipPath id="sea-MAGPIE-base"><path d="M0 37L48 17V48H0Z"/></clipPath></defs>
+        <g clip-path="url(#sea-MAGPIE-top)"><path d="M4.5 15.8 L9.6 12.6 C11 8.8, 16.8 8.2, 19 11.8 C21 15, 24 16.6, 28 19 L44 32.6 L42.4 36.4 L30 28.6 C27 32.2, 20.2 33.2, 15.6 28.6 C12.6 25.6, 11.6 20.6, 10.4 18.2 Z" />
+  <path d="M19 19.6 C23 22.2, 27 23.6, 31 25.2" />
+  <path d="M15.8 23.4 C18 27, 22 28.2, 26.4 27.2" />
+  <path d="M19.4 32.6 L18.4 39.4 M23.6 33 L24 39.4 M13 39.6 L30.6 39.6" />
+  <circle cx="12.6" cy="13.4" r="1.7" fill="currentColor" stroke="none" /></g>
+        <g clip-path="url(#sea-MAGPIE-base)"><path d="M11 17V29A14 14 0 0 0 39 29V14H31V29A6 6 0 0 1 19 29V17ZM31 24H39M11 29H19"/></g>
+        <path d="M2 33L46 15" stroke-width="2"/></svg>MAGPIE</a>
+  <a data-demo href="{{ '/assets/html/dove/' | relative_url }}"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><clipPath id="sea-DOVE-top"><path d="M0 0H48V11L0 31Z"/></clipPath><clipPath id="sea-DOVE-base"><path d="M0 37L48 17V48H0Z"/></clipPath></defs>
+        <g clip-path="url(#sea-DOVE-top)"><path d="M22 46 C 17.5 41, 14.6 36, 15 30.5 C 15.4 25.6, 17.4 21.6, 19.8 18.6 L 13.4 16.6 L 19.8 14.2 C 20.6 9.2, 24.6 6.2, 29 7 C 33.6 7.8, 35.6 12.4, 34.2 17 C 33 20.8, 33.8 25, 36.4 29.4 C 38.8 33.6, 40.2 39, 40.2 46"/><path d="M14.2 17.2 C 11.2 18.6, 8.2 21, 5.8 24.4" stroke-width="2"/><g fill="currentColor" stroke-width="1"><path d="M11.4 18.4 C 10.2 16.4, 10.8 14.4, 13.2 13.6 C 13.8 15.8, 13.2 17.4, 11.4 18.4 Z"/><path d="M9 20.6 C 7 20.4, 5.8 18.8, 6.2 16.8 C 8.2 17.2, 9.2 18.6, 9 20.6 Z"/><path d="M7.4 22.4 C 7.6 24.4, 6.6 26, 4.6 26.6 C 4.2 24.6, 5.2 23, 7.4 22.4 Z"/></g><circle cx="26.4" cy="13.4" r="2" fill="currentColor" stroke="none"/></g>
+        <g clip-path="url(#sea-DOVE-base)"><path d="M9 42V18H34L41 25V42ZM34 18V25H41M15 37L24 31L34 36"/><g fill="currentColor"><circle cx="15" cy="37" r="1.6"/><circle cx="24" cy="31" r="1.6"/><circle cx="34" cy="36" r="1.6"/></g></g>
+        <path d="M2 33L46 15" stroke-width="2"/></svg>DOVE</a>
+  <a data-demo href="{{ '/assets/html/iris/' | relative_url }}"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><clipPath id="sea-IRIS-top"><path d="M0 0H48V11L0 31Z"/></clipPath><clipPath id="sea-IRIS-base"><path d="M0 37L48 17V48H0Z"/></clipPath></defs>
+        <g clip-path="url(#sea-IRIS-top)"><path d="M10 9C14 1 26 3 28 12C29 17 35 19 37 28L43 44L27 31C16 32 9 26 11 16"/>
+  <path d="M10 9Q2 11 6 21Q7 16 14 14Q14 11 10 9ZM16 19Q26 16 34 29Q23 28 16 19ZM18 30L16 35M12 35H26"/>
+  <circle cx="18.5" cy="10.5" r="1.8" fill="currentColor" stroke="none"/></g>
+        <g clip-path="url(#sea-IRIS-base)"><path d="M4 20Q14 17 24 23Q34 17 44 20V41Q34 38 24 44Q14 38 4 41ZM24 23V44M10 35L18 36"/><path d="M31 36Q30 27 39 26Q39 33 31 34Z" stroke-width="2.1"/></g>
+        <path d="M2 33L46 15" stroke-width="2"/></svg>IRIS</a>
+  <a data-paper href="https://indico.jacow.org/event/95/contributions/12471/attachments/1330/8600/MOP6321_edited_version.pdf">Evaluating Language Models for Understanding Accelerators at the Advanced Light Source</a>
+  <a data-paper href="https://doi.org/10.1080/08940886.2026.2649097">Agentic AI for User Facilities</a>
+  <a data-paper href="{{ '/publications/' | relative_url }}#hellert2026osprey">Status of Osprey: A Production Framework for Agentic AI in Control Systems</a>
+  <a data-paper href="https://doi.org/10.1145/3626253.3635573">Guided Undergraduate Training for Shark Segmentation (GUTSS)</a>
+  <a data-paper href="https://peer.asee.org/56440">Escaping the CS Dungeon: Modern College Curricula within and Beyond Computing</a>
+  <a data-paper href="https://aclanthology.org/2024.americasnlp-1.6.pdf">Analyzing Finetuned Vision Models for Mixtec Codex Interpretation</a>
+  <a data-paper href="https://doi.org/10.18260/1-2--40428">Analysis of Effect of Answering Reflection Prompts in a Computer Organization Class</a>
+  <a data-paper href="{{ '/publications/' | relative_url }}#sullivan2025mindfulness">All Practice is Good Practice: Student Perspectives on Mental Health, Stigma and Mindfulness in Higher Education</a>
+  </template>
+  <button type="button" class="sea-motion" aria-label="Pause underwater motion" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path class="still" d="M10 8v8M14 8v8"/><path class="play" d="M10 8l6 4-6 4Z"/></svg>
+  </button>
+</aside>
+<script defer src="{{ '/assets/reef/ocean.js' | relative_url | bust_file_cache }}"></script>

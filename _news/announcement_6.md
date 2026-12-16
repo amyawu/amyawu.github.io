@@ -5,4 +5,4 @@ inline: true
 related_posts: false
 ---
 
-Started as a research intern at the [Advanced Light Source](https://als.lbl.gov/) — building 3D magnetic models that support the [Advanced Light Source upgrade](https://als.lbl.gov/als-u/overview/) :magnet:
+Started as a research assistant at the [Advanced Light Source](https://als.lbl.gov/) — building 3D magnetic models that support the [Advanced Light Source upgrade](https://als.lbl.gov/als-u/overview/) :magnet:

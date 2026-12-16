@@ -5,4 +5,4 @@ inline: true
 related_posts: false
 ---
 
-Incoming at [Lawrence Livermore National Laboratory](https://www.llnl.gov/) for Spring 2027! :rocket:
+Incoming at [Lawrence Livermore National Laboratory](https://www.llnl.gov/) in January 2027! :rocket:
