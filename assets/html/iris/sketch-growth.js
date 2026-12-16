@@ -1,5 +1,7 @@
 import {bloom,leaf} from './growth.js';
 import {sketchHue,washes} from './herbarium.js';
+import {growthForm,regionalByKey} from './regional.js';
+import {architecture,formHue,leafy,paintBotanical} from './botanical.js';
 
 const clamp=(n,min=0,max=1)=>Math.max(min,Math.min(max,n));
 const tau=2*Math.PI;
@@ -124,15 +126,6 @@ const fallback={lean:0,bend:4,leaves:[.28,.36],petals:Array.from({length:5},(_,i
   angle:i*tau/5,length:1,width:.48,roundness:1,skew:0
 }))};
 
-function growthForm(name) {
-  const genus=name.trim().split(/\s+/)[0].toLowerCase();
-  if (['helianthus','sunflower'].includes(genus)) return 'sunflower';
-  if (genus==='iris') return 'iris';
-  if (['lavandula','lavender'].includes(genus)) return 'lavender';
-  if (['fern','dryopteris','athyrium','polystichum','pteridium','asplenium','adiantum','nephrolepis','matteuccia','polypodium','onoclea','osmunda'].includes(genus)) return 'fern';
-  if (['vitis','clematis','hedera','lathyrus','passiflora','ipomoea','convolvulus','parthenocissus','wisteria','vine'].includes(genus)) return 'vine';
-  return 'flower';
-}
 
 // Each planting gets its own proportions. Never roll new traits during painting.
 function generate(image,bed,name) {
@@ -156,15 +149,19 @@ function generate(image,bed,name) {
   }
   const tiers=Array.from({length:4+Math.floor(random()*6)},()=>.68+random()*.55);
   const height=kind==='fern'||kind==='vine'?65+random()*23:56+random()*25;
+  const plan=architecture(kind,random,{height,lean,bend});
+  if (plan) return {kind,height,lean,bend,leaves,plan};
   const count=1+Math.floor(random()*6), first=random()<.5?1:-1;
   const blades=Array.from({length:count},(_,i)=>({
     side:first*(i%2?-1:1), u:.12+.4*(i+random()*.45)/count,
     length:.62+random()*.54, rise:.21+random()*.69, curl:random()*.5-.16, width:.18+random()*.29
   }));
   const roll=random();
-  const branches=bed.variant===undefined || roll<.48 ? [] : roll<.82 ? [first] : [-1,1];
+  const branches=bed.variant===undefined || roll<.33 ? [] : roll<.57 ? [first] : roll<.8 ? [-1,1] :
+    roll<.92 ? [-1,1,first*2] : [-2,-1,1,2];
   const heads=[...branches,0].map(side=>({
-    side, reach:39+random()*12, drop:8+random()*12, size:side ? .46+random()*.18 : .79+random()*.21,
+    side, reach:(branches.length>2?28:39)+random()*9, drop:(Math.abs(side)>1?25:8)+random()*12,
+    size:side ? .46+random()*.18 : .79+random()*.21,
     tilt:side?side*(.16+random()*.65):angle, facing:.56+random()*.44,
     budWidth:.43+random()*.69, budHeight:1.05+random()*.95, tip:random()*.8-.4,
     start:.35+random()*.12+(side ? .12 : 0), opening:.65+random()*.11+(side ? .13 : 0),
@@ -178,9 +175,9 @@ function generate(image,bed,name) {
 
 function bloomPaint(bed,kind,color) {
   const seed=Math.imul(bed.variant ?? bed.at ?? 0,2246822519)>>>0;
-  const hue=({sunflower:43,lavender:267,iris:257}[kind] ?? sketchHue(bed.study))+(seed%49-24);
+  const hue=(formHue(kind) ?? {sunflower:43,lavender:267,iris:257}[kind] ?? sketchHue(bed.study))+(seed%49-24);
   const wash=(h,s,l)=>`hsl(${h} ${s*color}% ${100-(100-l)*color}%)`;
-  const foliage=kind==='vine'||kind==='fern';
+  const foliage=leafy(kind);
   const ink=foliage?`hsl(138 ${34*color}% ${9+19*color}%)`:`hsl(${hue} ${50*color}% ${9+26*color}%)`;
   const base=foliage?wash(122,32,78):wash(hue,55+(seed>>>8)%35,53+(seed>>>16)%22);
   const tip=foliage || kind==='lavender'?base:wash(hue+(seed>>>24)%39-19,72,78+(seed>>>12)%16);
@@ -205,7 +202,8 @@ export function pressedPalette(bed,name,color) {
 
 function paint(canvas,shape,growth,bed,color) {
   const {kind,lean,bend,leaves,tiers,spread,angle,blades,heads,markings}=shape;
-  const {ink,base,tip,wash}=bloomPaint(bed,kind,color);
+  const colors=bloomPaint(bed,kind,color);
+  const {ink,base,tip,wash}=colors;
   const ctx=canvas.getContext('2d');
   ctx.setTransform(canvas.width/196,0,0,canvas.height/140,0,0);
   ctx.clearRect(0,0,196,140);
@@ -220,6 +218,10 @@ function paint(canvas,shape,growth,bed,color) {
     ctx.stroke(line);
   };
   const t=clamp(growth/bloom), unfurl=clamp(growth/leaf);
+  if (shape.plan) {
+    paintBotanical(ctx,shape,t,colors,bed.growth===bloom && bed.age>=6*24*3600000);
+    return;
+  }
   const height=20+(shape.height-20)*Math.sqrt(t), x=98+lean*t, y=122-height;
   const mid=(98+x)/2+bend*t;
   if (kind==='fern' || kind==='vine') {
@@ -275,10 +277,14 @@ function paint(canvas,shape,growth,bed,color) {
       if (t<head.start) continue;
       const progress=clamp((t-head.start)/(head.opening-head.start));
       const open=clamp((t-head.opening)/(1-head.opening));
-      const origin=.58, reach=head.side*head.reach*progress;
-      const hx=head.side?stemX(origin)+(x-stemX(origin))*progress+reach:x;
+      const origin=heads.length>3?0:.58, reach=head.side*head.reach*progress;
+      const hx=head.side?clamp(stemX(origin)+(x-stemX(origin))*progress+reach,24,172):x;
       const hy=head.side?122-height*origin-progress*(height*(1-origin)-head.drop):y;
-      if (head.side) draw(`M${stemX(origin)} ${122-height*origin}Q${hx} ${122-height*origin} ${hx} ${hy}`);
+      if (head.side) {
+        const root=stemX(origin)+(origin?0:reach*.23);
+        const control=origin?hx:(root+hx)/2+bend*.4;
+        draw(`M${root} ${122-height*origin}Q${control} ${origin?122-height*origin:(122+hy)/2} ${hx} ${hy}`);
+      }
       ctx.save();ctx.translate(hx,hy);ctx.rotate(head.tilt);
       ctx.scale(head.size,head.size);
       paintHead(head,progress,open);
@@ -358,7 +364,16 @@ function paint(canvas,shape,growth,bed,color) {
   }
 }
 
+export function regionalThumbnail(item,variant) {
+  const canvas=document.createElement('canvas');
+  canvas.width=196;canvas.height=140;
+  const bed={study:item.id,variant,growth:bloom};
+  paint(canvas,generate(null,bed,item.name),bloom,bed,0);
+  return canvas.toDataURL();
+}
+
 function studyShape(bed,name) {
+  if (!shapes.has(bed) && regionalByKey.has(bed.study)) shapes.set(bed,generate(null,bed,name));
   if (!shapes.has(bed)) {
     const image=new Image();
     image.src=bed.thumbnail;
@@ -367,12 +382,40 @@ function studyShape(bed,name) {
   return shapes.get(bed);
 }
 
+// Anchor each flower to the vase mouth. Extend short stems rather than
+// stretching the petals, and leave room for multi-stem silhouettes.
+export async function drawCutting(canvas,bed,name,dx,dy,scale,color) {
+  const shape=await studyShape(bed,name);
+  const flower=document.createElement('canvas');
+  flower.width=392;flower.height=280;
+  paint(flower,shape,bloom,bed,color);
+  const stems=shape.plan?.stems;
+  const single=stems?.length===1?stems[0]:null;
+  const x=single?.x ?? shape.lean, y=single?.height ?? shape.height;
+  const wide=stems?.length>1 || shape.heads?.length>1;
+  const tall=['lily','foxglove','lavender','tulip'].includes(shape.kind);
+  const size=Math.min(scale*(wide ? .68 : tall ? .84 : 1),Math.hypot(dx,dy)/Math.hypot(x,y));
+  const extra=Math.max(0,Math.hypot(dx,dy)-size*Math.hypot(x,y));
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(2,0,0,2,300,404);
+  ctx.rotate(Math.atan2(dx,dy)-Math.atan2(x,y));
+  ctx.translate(0,-extra);ctx.scale(size,size);
+  ctx.lineWidth=2.6;ctx.lineCap='round';ctx.strokeStyle=color?'#326342':'#171717';
+  const roots=stems && !shape.plan.tree && !shape.plan.rosette && !shape.plan.cactus?stems.map(s=>s.x*.24):[0];
+  for (const root of roots) {
+    ctx.beginPath();ctx.moveTo(root,-1);ctx.lineTo(0,extra/size+3);ctx.stroke();
+  }
+  ctx.drawImage(flower,-98,-122,196,140);
+  canvas.dataset.ready='true';
+}
+
 export async function studyGenes(bed,name) {
   const shape=await studyShape(bed,name);
   const {kind,lean,bend,height,blades,heads,tiers,markings,spread,angle,waves,curl,leaves}=shape;
   const {ink,base,tip}=bloomPaint(bed,kind,1);
   const seed=(bed.variant ?? bed.at ?? 0)>>>0;
   const traits={seed,kind,height,lean,bend,spread,pigment:{ink,base,tip}};
+  if (shape.plan) return {...traits,leaves,plan:shape.plan};
   if (kind==='fern' || kind==='vine') {
     return {...traits,tiers,leaves,angle,curl,...(kind==='vine'?{waves}:{})};
   }

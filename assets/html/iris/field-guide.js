@@ -2,6 +2,7 @@ import {fieldTime, localFlora, metres} from './flora.js';
 
 import {heritage, inspiration} from './heritage.js';
 import {state, save} from './save.js';
+import {growthForm,regionalByKey,regionalNote} from './regional.js';
 
 const labels = ['Meadow','Wetland','Woodland'];
 const obs = id => `https://www.inaturalist.org/observations/${id}`;
@@ -34,12 +35,18 @@ export function references(i, regions=[]) {
 export function bookmarks(root) {
   if (state.studies?.length) {
     const shelf=add(root,'section','','panel');
-    add(shelf,'h2','Local flora · sketches');
-    for (const item of state.studies) {
+    const local=state.studies.filter(item=>!regionalByKey.has(item.id));
+    if (local.length) add(shelf,'h2','Local flora · sketches');
+    for (const item of local) {
       const row=add(shelf,'div','','row rule');
       if (item.thumbnail) add(row,'img','','thumb').src=item.thumbnail;
       add(row,'a',item.name,'button').href=`./sketch.html?flora=${item.id}`;
       row.append(link(obs(item.photo.source),'Photo source ↗'));
+    }
+    const collection=state.studies.filter(item=>regionalByKey.has(item.id));
+    if (collection.length) {
+      add(shelf,'h2','Regional garden · cultural notes');
+      for (const item of collection) shelf.append(regionalNote(regionalByKey.get(item.id)));
     }
   }
   if (!state.flora?.length) return;
@@ -102,6 +109,12 @@ function plantCard(grid,row,point,changed,follow) {
     habitat.append(link(row.habitatUrl,'Habitat source ↗'));
   }
   add(card,'p',row.summary,'muted');
+  const tradition=regionalByKey.get(growthForm(row.name));
+  if (tradition) {
+    const context=add(card,'details','');
+    add(context,'summary','Related garden inspiration · not a species identification');
+    context.append(regionalNote(tradition));
+  }
   const source=add(card,'p','');
   source.append(link(obs(row.id),`${row.name} · ${row.date} ↗`),` by ${row.credit || 'iNaturalist contributor'}`);
   if (row.taxonId) card.append(link(taxon(row.taxonId),'Species, photos & seasonality ↗'));

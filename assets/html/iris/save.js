@@ -1,7 +1,9 @@
 import {plants, sketchKey} from './plants.js';
 import {gardenClock,bloom} from './growth.js';
 import {register} from './herbarium.js';
+import {regionalByKey} from './regional.js';
 
+export const vaseCapacity=10;
 const key = 'irisexplorer.world.v1';
 const slots = plants.map((_, i) => sketchKey(i));
 const fresh = () => ({version:1, seed:crypto.getRandomValues(new Uint32Array(1))[0], south:false,
@@ -10,6 +12,7 @@ const count = n => Number.isSafeInteger(n) && n >= 0;
 const species = n => count(n) && n < plants.length;
 const png = value => typeof value==='string' && /^data:image\/png;base64,[a-z0-9+/=]+$/i.test(value);
 function validStudy(item) {
+  if (regionalByKey.has(item?.id)) return item.name===regionalByKey.get(item.id).name;
   const photo=item?.photo;
   return count(item?.id) && item.id>0 && typeof item.name==='string' &&
     count(photo?.source) && photo.source>0 && typeof photo.attribution==='string' &&
@@ -51,7 +54,8 @@ function validate(s) {
     count(s.drops??0) && (s.drops??0)<=9 && count(s.rain??0) &&
     (s.cottage===undefined || (['modern','country'].includes(s.cottage.style) &&
       ['living','office'].includes(s.cottage.room) && Array.isArray(s.cottage.vases) && s.cottage.vases.length===4 &&
-      s.cottage.vases.every(v=>v===null || (Array.isArray(v) && v.length>=1 && v.length<=3 && v.every(b=>validFlower(s,b) && count(b.cutAge??0)))))) &&
+      s.cottage.vases.every(v=>v===null || (Array.isArray(v) && v.length>=1 && v.length<=vaseCapacity && v.every(b=>validFlower(s,b) && count(b.cutAge??0) &&
+              count(b.variant??0) && count(b.at??0) && count(b.age??0)))))) &&
     s.entries && !Array.isArray(s.entries) && typeof s.entries === 'object' &&
     Object.entries(s.entries).every(([i,e]) => /^[0-5]$/.test(i) &&
       [e.first,e.seeds,e.kept].every(count) && typeof e.note === 'string');
@@ -89,10 +93,12 @@ export function save() {
   try {localStorage.setItem(key, JSON.stringify(state));return true;}
   catch {warn();return false;}
 }
-export function plantStudy(item,index=state.beds.indexOf(null)) {
-  if (!item.thumbnail || state.beds[index]!==null) return false;
+export function plantStudy(item,index=state.beds.indexOf(null),makeThumbnail) {
+  if (state.beds[index]!==null) return false;
   const variant=crypto.getRandomValues(new Uint32Array(1))[0];
-    state.beds[index]={study:item.id,thumbnail:item.thumbnail,variant,at:Date.now(),growth:0};
+  const thumbnail=makeThumbnail?makeThumbnail(item,variant):item.thumbnail;
+  if (!thumbnail) return false;
+  state.beds[index]={study:item.id,thumbnail,variant,at:Date.now(),growth:0};
   const parent=item.parents?.shift();
   register(state,state.beds[index],parent);
   if (save()) return true;
