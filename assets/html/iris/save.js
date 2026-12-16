@@ -39,12 +39,12 @@ function validFlower(s,b) {
     species(b.i) && s.entries[b.i]);
 }
 function validate(s) {
-  const valid = s.version === 1 && count(s.seed) && typeof s.south === 'boolean' &&
+  const valid = s.version === 1 && (s.tester===undefined || typeof s.tester==='boolean') && count(s.seed) && typeof s.south === 'boolean' &&
     typeof s.day === 'string' && Array.isArray(s.claimed) && s.claimed.every(id => /^[wi][a-z0-9]+$/.test(id)) &&
     (!s.position || [s.position.x,s.position.y].every(Number.isFinite)) &&
     (s.studies===undefined || (Array.isArray(s.studies) && s.studies.every(validStudy))) &&
     Array.isArray(s.beds) && s.beds.length === 6 && s.beds.every(b => b === null ||
-      count(b.at) && validFlower(s,b) && (b.study || typeof b.harvest==='string') &&
+      count(b.at) && (b.variant===undefined || count(b.variant)) && validFlower(s,b) && (b.study || typeof b.harvest==='string') &&
       (b.growth===undefined || (count(b.growth) && b.growth<=bloom)) && count(b.water??0) &&
       count(b.age??0) && count(b.dry??0) && [undefined,'drought','age'].includes(b.dead)) &&
     count(s.drops??0) && (s.drops??0)<=9 && count(s.rain??0) &&
@@ -90,7 +90,8 @@ export function save() {
 }
 export function plantStudy(item,index=state.beds.indexOf(null)) {
   if (!item.thumbnail || state.beds[index]!==null) return false;
-  state.beds[index]={study:item.id,thumbnail:item.thumbnail,at:Date.now(),growth:0};
+  const variant=crypto.getRandomValues(new Uint32Array(1))[0];
+    state.beds[index]={study:item.id,thumbnail:item.thumbnail,variant,at:Date.now(),growth:0};
   const parent=item.parents?.shift();
   register(state,state.beds[index],parent);
   if (save()) return true;

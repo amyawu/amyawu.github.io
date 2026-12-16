@@ -15,13 +15,18 @@ function cutStem(b) {
     const hue=sketchHue(b.study);
     return `<span class="cut-sketch" role="img" aria-label="Your sketch" style="--hue:${hue};mask-image:url(${b.thumbnail})"></span>`;
   }
-  const [top,petals,split]=washes[b.i];
-  const base=b.i===5?'#b33d19':'#356344';
+  return washedFlower(b.i);
+}
+
+export function washedFlower(i,color=1) {
+  const [top,petals,split]=washes[i];
+  const base=i===5?'#b33d19':'#356344';
   const id=`wash-${++washId}`;
-  const plant=plants[b.i];
-  return `<svg viewBox="0 0 980 700" role="img" aria-label="${plant.name}" stroke-linejoin="round" stroke-linecap="round">
+  const plant=plants[i];
+  return `<svg viewBox="0 0 980 700" role="img" aria-label="${plant.name}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
     <defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="${top}"/><stop offset="${split-8}%" stop-color="${petals}"/><stop offset="${split+8}%" stop-color="${base}"/></linearGradient></defs>
-    <path d="${plant.path}" stroke="url(#${id})" fill="url(#${id})" fill-opacity=".48"/>
+    ${color<1?`<path d="${plant.path}" stroke="currentColor" fill="none" opacity="${1-color}"/>`:''}
+    <path d="${plant.path}" opacity="${color}" stroke="url(#${id})" fill="url(#${id})" fill-opacity=".48"/>
   </svg>`;
 }
 

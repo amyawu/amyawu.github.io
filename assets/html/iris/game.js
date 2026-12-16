@@ -1,8 +1,9 @@
 import {plants, art, thumbnail, sketchKey} from './plants.js';
 import {state, save, backup, restore, plantStudy} from './save.js';
 import {atlas} from './atlas.js';
-import {stage,bloom,hour,care,condition,ready,canWater,water} from './growth.js';
-import {cottage} from './cottage.js';
+import {stage,bloom,bloomColor,hour,care,condition,ready,canWater,water} from './growth.js';
+import {cottage,washedFlower} from './cottage.js';
+import {drawStudy as paintStudy} from './sketch-growth.js';
 import {register,archive,recordSeed,herbarium} from './herbarium.js';
 import {walk, localOnlyEnabled} from './walk.js';
 
@@ -103,7 +104,10 @@ function wander() {
     cleanupLive?.();
     map = null;
     stick = [0,0];
-    if (localOnlyEnabled()) {
+    if (!state.tester) {
+      fallback=()=>{};
+      page.innerHTML='<p>Walk needs a live map. Your garden and journal are still available offline. For the illustrated map, choose Tester in Settings.</p><button id="retry-live">Retry live map</button>';
+    } else if (localOnlyEnabled()) {
       fallback=()=>{};
       page.innerHTML='<p>Local flora needs a live map.</p><button id="retry-live">Retry live map</button> <button id="play-offline">Explore fictional map instead</button>';
       $('#play-offline').onclick=()=>{
@@ -116,7 +120,7 @@ function wander() {
   let cleanupLive;
   if (!navigator.onLine) offline();
   else cleanupLive = walk(page, {
-    get day(){return state.day;},find,claimed,notify,offline,count:()=>state.claimed.length,
+    tester:!!state.tester,get day(){return state.day;},find,claimed,notify,offline,count:()=>state.claimed.length,
         showFlora() {dialog('');return content;},
     weather:value=>{live=value;},
     controls(driver, pad) {
@@ -178,8 +182,8 @@ function growing(b) {
     return `<svg viewBox="0 0 200 140" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M46 120Q104 111 155 120M66 123L93 122M114 123L132 124${remains}"/></svg>`;
   }
   const n = stage(b);
-  if (b.study) return `<img class="study-plant" alt="Your botanical sketch" src="${b.thumbnail}" style="transform:scale(${[.55,.8,1][n]})">`;
-  if (n === 2) return art(b.i);
+  if (b.study) return '<canvas class="study-plant" width="392" height="280" role="img" aria-label="Plant grown from your sketch"></canvas>';
+  if (n === 2) return washedFlower(b.i,bloomColor(state,b));
   return `<svg viewBox="0 0 200 140" stroke="currentColor" stroke-width="1.2" fill="none"><path d="M56 120 Q97 113 148 119 M72 123 Q92 120 127 123 M96 118 Q104 90 98 74 C79 75 67 65 59 49 Q89 49 98 74 Q110 53 140 55 Q127 75 98 74 M97 74 L72 57 M99 74 L130 59 ${n?'M98 75 Q88 50 102 25 Q123 13 133 18 Q126 31 102 25 M94 48 Q59 52 55 19 Q86 23 94 48 M63 27 L94 48 M95 56 Q107 32 150 32 Q139 55 95 56 M96 55 L140 37':''}"/></svg>`;
 }
 function plot(index) {
@@ -229,12 +233,25 @@ function plot(index) {
     ${!status && !grown?`<p>${Math.floor(b.growth/bloom*100)}% grown · ${b.water?`2× for up to ${Math.ceil(b.water/hour)} h away`:'Grows while you’re away'}</p>`:''}
     ${watering?`<button id="water" ${!state.drops?'disabled':''}>${icon('drop')} Water · ${state.drops||0} left</button>`:''}
     <div class="row">${actions}
+    ${state.tester && study && !status && !grown ? '<button id="preview-bloom" aria-pressed="false">Preview bloom</button>' : ''}
     ${seedLeft?'<button id="last-seed">Collect last seed</button>':''}
     ${!study && b.dead?'<button id="press">Press remains</button><button id="clear-bed">Clear plot</button>':''}</div>
     <p class="label">Move or swap with plot</p><div class="row">${state.beds.map((_,k) => `<button data-to="${k}" ${k===index?'disabled':''}>${k+1}</button>`).join('')}</div>`);
   content.querySelector('h2').textContent=(study || plants[b.i]).name;
   const done = () => {save();modal.close();garden();};
   content.dataset.health=status;
+  if (study) {
+    const canvas=content.querySelector('.study-plant');
+    const color=bloomColor(state,b);
+    drawStudy(canvas,b,color);
+    const preview=content.querySelector('#preview-bloom');
+    if (preview) preview.onclick=()=>{
+      const show=preview.getAttribute('aria-pressed')==='false';
+      preview.setAttribute('aria-pressed',String(show));
+      preview.textContent=show?'Show current growth':'Preview bloom';
+      drawStudy(canvas,b,color,show);
+    };
+  }
   if (watering) $('#water').onclick=()=>{water(state,b);done();notify(status?'The leaves lift again.':b.water?'Watered · faster growth on your next break.':'The soil is moist again.');};
   function harvest() {
     b.harvest=state.day;
@@ -264,6 +281,11 @@ function plot(index) {
     $('#keep').onclick=()=>{state.entries[b.i].kept++;remove('Pressed');notify('Pressed in your journal.');};
   }
 }
+function drawStudy(canvas,bed,color,preview=false) {
+  const study=state.studies.find(item=>item.id===bed.study);
+  return paintStudy(canvas,bed,color,preview,study.name);
+}
+
 function garden() {
   const stock = known().filter(i=>state.entries[i].seeds).map(i=>`${plants[i].name} × ${state.entries[i].seeds}`);
   page.innerHTML = `<div class="row spread"><h1>My garden</h1><a class="button primary" href="#wander">${icon('wander')} Find seeds</a></div>
@@ -278,6 +300,7 @@ function garden() {
     if (b) {
       const status=condition(state,b);
       el.dataset.health=status;
+      if (b.study) drawStudy(el.querySelector('.study-plant'),b,bloomColor(state,b));
       el.setAttribute('aria-label',`Plot ${i+1}: ${name} · ${status||stages[stage(b)]}`);
       el.append(`${name} · ${status||stages[stage(b)]}${!status && b.water?' · 2×':''}`);
       if (!status && stage(b)<2) el.insertAdjacentHTML('beforeend',`<progress value="${b.growth}" max="${bloom}" aria-label="Growth"></progress>`);
@@ -311,12 +334,18 @@ const modeNotes={
   evergreen:'Living plants grow without thirst or aging. Bouquets stay as they are until you choose to dry them.'
 };
 function settings() {
-  page.innerHTML = `<h1>Settings</h1><section class="panel"><h3>Garden pace</h3>
+  page.innerHTML = `<h1>Settings</h1><section class="panel"><h3>Exploration mode</h3>
+      <p><label><input type="radio" name="exploration" value="play" ${state.tester?'':'checked'}> Play</label><br>Walk with GPS. Follow petals and listen for chimes. Tap a blip within 100 m to discover it.</p>
+      <p><label><input type="radio" name="exploration" value="tester" ${state.tester?'checked':''}> Tester</label><br>Virtual controls, Kew Gardens, nearby plant names and ink bloom previews.</p></section>
+      <section class="panel"><h3>Garden pace</h3>
     ${Object.entries(modeNotes).map(([mode,text])=>`<p><label><input type="radio" name="pace" value="${mode}" ${(state.mode||'gentle')===mode?'checked':''}> ${mode[0].toUpperCase()+mode.slice(1)}</label><br><span class="muted">${text}</span></p>`).join('')}
     <small>Switch any time. This does not revive dead plants.</small></section><section class="panel"><h3>Field conditions</h3><p>${climate().label}</p><label><input type="checkbox" id="south" ${state.south?'checked':''}> Southern hemisphere seasons</label><p>New trails of seeds appear each day. Season, habitat, light and weather influence what you find. Wander never starts GPS automatically.</p></section>
     <section class="panel"><h3>Local saves</h3><p>Use the same browser and address to return. Export your garden, notes and sketches before switching devices. No cloud sync. GPS is not part of your backup.</p><div class="row"><button id="export">Export backup</button><label>Import backup <input type="file" accept=".json" id="restore"></label></div></section>
-    <section class="panel"><h3>Controls</h3>Wander with arrows, WASD, tap or left stick. E or A inspects. On a controller use D-pad to focus controls, A to select, B to go back, shoulders to change sections. In the sketchbook, tracing and rewards are separate and optional.</section>`;
+    <section class="panel"><h3>Tester controls</h3>Wander with arrows, WASD, tap or left stick. E or A inspects. On a controller use D-pad to focus controls, A to select, B to go back, shoulders to change sections. In the sketchbook, tracing and rewards are separate and optional.</section>`;
   page.querySelectorAll('[name=pace]').forEach(input=>input.onchange=()=>{state.mode=input.value;save();});
+  page.querySelectorAll('[name=exploration]').forEach(input=>input.onchange=()=>{
+    state.tester=input.value==='tester';save();
+  });
   $('#south').onchange = e => {state.south=e.target.checked;save();render();};
   $('#export').onclick = () => {try {backup();} catch {notify('Unable to export. Check browser storage.');}};
   $('#restore').onchange = e => restore(e.target.files[0]).catch(()=>notify('Import failed. Check your file and available storage.'));
@@ -360,7 +389,7 @@ window.onkeyup = e => keys.delete(e.key);
 window.onblur = () => {keys.clear();stick=[0,0];};
 let previous = [], last=0;
 function frame(now) {
-  const pad = Array.from(navigator.getGamepads?.() || []).find(Boolean);
+  const pad = state.tester ? Array.from(navigator.getGamepads?.() || []).find(Boolean) : null;
   const pressed = pad?.buttons.map(b=>b.pressed) || [];
   const tap = n => pressed[n] && !previous[n];
   const axis = n => Math.abs(pad?.axes[n])>.2 ? pad.axes[n] : 0;

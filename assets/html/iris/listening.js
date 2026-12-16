@@ -37,7 +37,7 @@ export function proximity(point,guide,found=new Set()) {
 
 // Generate both layers locally. Slow gusts swell the lower band, while shorter,
 // irregular bursts in the high band suggest individual leaves turning over.
-export function soundscape(ctx,volume,heard=new Set()) {
+export function soundscape(ctx,volume,heard=new Set(),showNames=true) {
   const gain=(level,output)=>{
     const node=ctx.createGain();
     node.gain.value=level;
@@ -114,7 +114,7 @@ export function soundscape(ctx,volume,heard=new Set()) {
     }
     if (!point) return 'Wind · waiting for GPS';
     if (!Number.isFinite(windDistance)) return 'Quiet wind · no local records';
-    if (bells) return `Wind + chimes · ${target.common || target.name}`;
+    if (bells) return showNames ? `Wind + chimes · ${target.common || target.name}` : 'Wind + chimes';
     if (windDistance<=arrivalRange) return 'Wind · at flora marker';
     return breezeLevel ? 'Wind · nearby flora' : 'Quiet wind';
   }
@@ -174,7 +174,7 @@ export function listening(root,guide,currentPoint,notify) {
       slider.hidden=false;
       await audio.resume();
       if (context!==audio) return;
-      mix=soundscape(audio,volume(),heard);
+      mix=soundscape(audio,volume(),heard,guide.tester);
       tick();timer=setInterval(tick,250);
     } catch {
       if (audio && audio!==context) return;

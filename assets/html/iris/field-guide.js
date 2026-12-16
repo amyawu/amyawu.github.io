@@ -107,7 +107,7 @@ function plantCard(grid,row,point,changed,follow) {
   if (row.taxonId) card.append(link(taxon(row.taxonId),'Species, photos & seasonality ↗'));
   add(card,'small','Past sighting, not a guaranteed find. Saved links can reveal the area.');
   const actions=add(card,'div','','row');
-  add(actions,'button','❀ Follow petals').onclick=follow;
+  if (follow) add(actions,'button','❀ Follow petals').onclick=follow;
   if (row.photo) add(actions,'button','Sketch from photo').onclick=()=>{
     state.studies ??= [];
     const {id,name,photo}=row;
@@ -128,7 +128,7 @@ function plantCard(grid,row,point,changed,follow) {
   };
 }
 
-export function fieldGuide(root,showFlora) {
+export function fieldGuide(root,showFlora,tester,reachable,notify) {
   let sample=null, ranked=[], last=null, lastHour, tracked=null;
   function clear() {
     sample=last=tracked=null; ranked=[]; root.replaceChildren();
@@ -145,10 +145,9 @@ export function fieldGuide(root,showFlora) {
       if (tracked.distance>5000) tracked=null;
       else if (!ranked.some(row=>row.id===tracked.id || (tracked.taxonId && row.taxonId===tracked.taxonId))) ranked.push(tracked);
     }
-    // Surface nearby, repeated observations before distant seasonal matches.
-    ranked.sort((a,b)=>Number(!!saved(a))-Number(!!saved(b)) ||
-      Math.floor(a.distance/500)-Math.floor(b.distance/500) || b.score-a.score);
+    ranked.sort((a,b)=>a.distance-b.distance || b.score-a.score);
     root.replaceChildren();
+    if (!tester) return changed();
     if (!ranked.length) root.textContent='No eligible public plant records nearby. Searching again as you move.';
     else {
       for (const [index,row] of ranked.slice(0,3).entries()) {
@@ -165,6 +164,12 @@ export function fieldGuide(root,showFlora) {
   }
   function reveal(rows,index=0) {
     if (!rows.length || !last) return;
+    if (!tester) {
+      const selected=rows[index];
+      rows=rows.filter(reachable);
+      if (!rows.length) return notify('Walk within 100 m of the marker with a fresh GPS signal.');
+      index=Math.max(0,rows.indexOf(selected));
+    }
     const content=showFlora();
     const nav=add(content,'div','','row');
     if (rows.length>1) {
@@ -172,11 +177,11 @@ export function fieldGuide(root,showFlora) {
       add(nav,'small',`${index+1} / ${rows.length}`);
       add(nav,'button','Next →').onclick=()=>reveal(rows,(index+1)%rows.length);
     }
-    plantCard(content,rows[index],last,changed,()=>{
+    plantCard(content,rows[index],last,changed,tester?()=>{
       tracked=rows[index];
       changed();
       content.closest('dialog').close();
-    });
+    }:null);
     content.closest('dialog').scrollTop=0;
     content.querySelector('button:enabled')?.focus({preventScroll:true});
   }
@@ -207,7 +212,7 @@ export function fieldGuide(root,showFlora) {
     add(title,'small','','flora-range');
     button.onclick=inspect;
   }
-  return {clear,refresh,reveal,saved,preview,inspect,featured,
+  return {tester,clear,refresh,reveal,saved,preview,inspect,featured,
     get tracking() {return !!tracked;},
     untrack() {tracked=null;changed();},
     get rows() {return ranked;},
@@ -224,7 +229,7 @@ export function fieldGuide(root,showFlora) {
         (row.affinity===item.habitat || (!fixed && seed%3!==0))).slice(0,4);
       const match=candidates.length ? candidates[seed%candidates.length] : null;
       return {...item,clock,region,habitat:match?.affinity??item.habitat,
-        evidence:match ? {id:match.id,name:match.name} : null};
+        evidence:tester && match ? {id:match.id,name:match.name} : null};
     }
   };
 }

@@ -115,7 +115,7 @@ export function streetMap(root, api) {
   }
 
   function drawRecords(world,left,top) {
-    const featured=api.guide.featured();
+    const featured=api.tester && api.guide.featured();
     const target=featured && project(featured,world);
     drawTarget(featured,target);
     const here=featured?[featured]:[];
@@ -130,20 +130,20 @@ export function streetMap(root, api) {
     // The overview stays available even if every record lies outside the viewport.
     const groups=new Map();
     const overview=api.guide.rows;
-    groupToggle.hidden=!overview.length;
+    groupToggle.hidden=!api.tester || !overview.length;
     const showGroups=groupToggle.ariaPressed==='true';
-    halo.hidden=!overview.some(row=>!api.guide.saved(row));
-    if (overview.length) groups.set('near',{rows:overview});
+    halo.hidden=!api.tester || !overview.some(row=>!api.guide.saved(row));
+    if (api.tester && overview.length) groups.set('near',{rows:overview});
     for (const row of overview) {
       const point=project(row,world);
       if (!api.guide.tracking) offerTrail(point);
       const {dx,dy,area}=point;
       const x=width/2+dx, y=height/2+dy;
-      if (dx===target.dx && dy===target.dy) {
+      if (target && dx===target.dx && dy===target.dy) {
         if (row.id!==featured.id) here.push(row);
       } else if (x>=22 && x<=width-22 && y>=22 && y<=height-22 &&
           !(x<195 && y<80) && !(y>height-145 && (x<130 || x>width-130)) &&
-          Math.hypot(dx,dy)>46 && Math.hypot(dx-target.dx,dy-target.dy)>42) {
+          (!target || (Math.hypot(dx,dy)>46 && Math.hypot(dx-target.dx,dy-target.dy)>42))) {
         // Merge overlapping touch targets without moving them off the map grid.
         let group=nearby.find(g=>Math.abs(g.x-x)<54 && Math.abs(g.y-y)<54);
         if (!group) {
@@ -214,7 +214,7 @@ export function streetMap(root, api) {
       const label=local?(rows.length>1?String(rows.length):''):
         key==='near'?`${glyph} ${rows.length} · Local flora` : glyph+(rows.length>1?` ${rows.length}`:'');
       if (badge.textContent!==label) badge.textContent=label;
-      badge.title=`Historical records · ${rows.slice(0,3).map(r=>r.common||r.name).join(', ')}`;
+      badge.title=api.tester ? `Historical records · ${rows.slice(0,3).map(r=>r.common||r.name).join(', ')}` : 'Inspect flora marker';
       badge.setAttribute('aria-label',key==='near'?'Browse all local flora':badge.title);
       badge.onclick=()=>api.guide.reveal(rows,Math.max(0,rows.findIndex(row=>!api.guide.saved(row))));
     }
@@ -224,7 +224,7 @@ export function streetMap(root, api) {
   }
   let zoomChosen=false;
   function fitLocalAreas() {
-    if (zoomChosen || !api.localOnly() || api.guide.rows.length<3) return;
+    if (!api.tester || zoomChosen || !api.localOnly() || api.guide.rows.length<3) return;
     const areas=new Map();
     for (const row of api.guide.rows) {
       const {area,dx,dy}=project(row,size*2**zoom);
