@@ -1,4 +1,5 @@
 import {plants} from './plants.js';
+import {pressTime} from './growth.js';
 
 // One-based numbers are permanent journal references, independent of plot or vase.
 export function register(world,bed,parent=0) {
@@ -37,12 +38,25 @@ const shapes=[
   'M49 97Q11 69 21 35L30 45Q23 25 54 5Q76 23 67 46L78 35Q82 72 49 97Z',
   'M49 97C40 70 5 48 27 19Q50 0 73 19C93 48 61 70 49 97Z'
 ];
-function petalArt(item) {
+export function pressPetal(world,plant,save,{drying=pressTime,palette}={}) {
+  if (plant.pressed) return false;
+  const specimen=plant.study?{study:plant.study}:{i:plant.i};
+  (world.petals??=[]).push({...specimen,record:plant.record,at:Date.now(),drying,note:'',palette});
+  plant.pressed=true;
+  if (save()) return true;
+  world.petals.pop();
+  delete plant.pressed;
+  return false;
+}
+
+function petalArt(item,index) {
   const hue=sketchHue(item.study);
-  const [ink,wash]=item.study?[`hsl(${hue} 55% 34%)`,`hsl(${hue} 68% 61%)`]:washes[item.i];
+  const [ink,wash,tip]=item.palette ?? (item.study?[`hsl(${hue} 55% 34%)`,`hsl(${hue} 68% 61%)`]:washes[item.i]);
+  const id=`pressed-${index}`;
   const shape=shapes[item.study?item.study%shapes.length:item.i];
   return `<svg class="petal-print" viewBox="0 0 100 110" aria-hidden="true" fill="none" stroke="${ink}" stroke-width="1.2">
-    <path d="${shape}" fill="${wash}" fill-opacity=".74"/><path d="M49 98Q56 54 49 26M50 89Q47 58 34 38M50 88Q56 61 65 39M51 71L42 48M52 73L59 54" opacity=".7"/>
+    ${item.palette?`<defs><linearGradient id="${id}" x2="0" y1="1" y2="0"><stop stop-color="${wash}"/><stop offset="1" stop-color="${tip}"/></linearGradient></defs>`:''}
+    <path d="${shape}" fill="${item.palette?`url(#${id})`:wash}" fill-opacity="${item.palette?1:.74}"/><path d="M49 98Q56 54 49 26M50 89Q47 58 34 38M50 88Q56 61 65 39M51 71L42 48M52 73L59 54" opacity=".7"/>
     <path d="M30 31Q21 54 41 75" stroke="white" stroke-width="3" opacity=".32"/></svg>`;
 }
 const date=t=>new Date(t).toLocaleDateString();
@@ -57,11 +71,11 @@ export function herbarium(page,world,save) {
     const shelf=document.createElement('section');
     shelf.className='panel';
     shelf.innerHTML='<h2>Petal press</h2><div class="grid"></div>';
-    for (const item of [...world.petals].reverse()) {
+    for (const [index,item] of [...world.petals].reverse().entries()) {
       const card=document.createElement('article');
       card.className='pressed-petal';
       const left=Math.ceil(item.drying/3600000);
-      card.innerHTML=`${petalArt(item)}<h3></h3><small>${left?`Drying · ${left} h away left`:'Pressed'} · ${date(item.at)}</small>
+      card.innerHTML=`${petalArt(item,index)}<h3></h3><small>${left?`Drying · ${left} h away left`:'Pressed'} · ${date(item.at)}</small>
         <input maxlength="240" placeholder="A memory…" aria-label="Petal memory">`;
       const title=card.querySelector('h3');
       title.textContent=plantName(world,item);

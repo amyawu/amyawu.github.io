@@ -1,10 +1,10 @@
 import {plants, art, thumbnail, sketchKey} from './plants.js';
 import {state, save, backup, restore, plantStudy} from './save.js';
 import {atlas} from './atlas.js';
-import {stage,bloom,bloomColor,hour,care,condition,ready,canWater,water} from './growth.js';
+import {stage,bloom,bloomColor,bloomHours,hour,care,condition,ready,canWater,water} from './growth.js';
 import {cottage,washedFlower} from './cottage.js';
-import {drawStudy as paintStudy} from './sketch-growth.js';
-import {register,archive,recordSeed,herbarium} from './herbarium.js';
+import {drawStudy as paintStudy,pressedPalette,studyGenes} from './sketch-growth.js';
+import {register,archive,recordSeed,herbarium,pressPetal} from './herbarium.js';
 import {walk, localOnlyEnabled} from './walk.js';
 
 import {bookmarks, references, fictionalStudy, fieldNote} from './field-guide.js';
@@ -186,6 +186,56 @@ function growing(b) {
   if (n === 2) return washedFlower(b.i,bloomColor(state,b));
   return `<svg viewBox="0 0 200 140" stroke="currentColor" stroke-width="1.2" fill="none"><path d="M56 120 Q97 113 148 119 M72 123 Q92 120 127 123 M96 118 Q104 90 98 74 C79 75 67 65 59 49 Q89 49 98 74 Q110 53 140 55 Q127 75 98 74 M97 74 L72 57 M99 74 L130 59 ${n?'M98 75 Q88 50 102 25 Q123 13 133 18 Q126 31 102 25 M94 48 Q59 52 55 19 Q86 23 94 48 M63 27 L94 48 M95 56 Q107 32 150 32 Q139 55 95 56 M96 55 L140 37':''}"/></svg>`;
 }
+function geneClipboard(sheet,bed,name,record) {
+  sheet.ontoggle=async()=>{
+    if (!sheet.open) return;
+    sheet.ontoggle=null;
+    const paper=sheet.querySelector('.gene-paper');
+    const genes=bed.study ? await studyGenes(bed,name) : {kind:'Fixed illustration'};
+    const report={name,record:bed.record,generation:record.generation,parent:record.parent||null,
+      bloomHours:bloomHours(bed),...genes};
+    paper.innerHTML=`<strong></strong><dl></dl><details><summary>Raw traits</summary>
+      <textarea readonly spellcheck="false" aria-label="Plant gene data"></textarea></details>
+      <button type="button">Copy genes</button> <small role="status"></small>`;
+    paper.querySelector('strong').textContent=`${name} · #${bed.record}`;
+    const list=paper.querySelector('dl');
+    function line(label,value) {
+      const term=document.createElement('dt'), detail=document.createElement('dd');
+      term.textContent=label;detail.textContent=value;list.append(term,detail);
+    }
+    line('Form',genes.kind);
+    if (bed.study) line('Seed',genes.seed.toString(16).padStart(8,'0').toUpperCase());
+    line('Lineage',`Gen ${record.generation}${record.parent?` · from #${record.parent}`:''}`);
+    line('Bloom time',`${report.bloomHours} h unboosted`);
+    if (bed.study) {
+      line('Stem height',`${genes.height.toFixed(1)} drawing units`);
+      line('Lean / bend',`${genes.lean.toFixed(1)} / ${genes.bend.toFixed(1)}`);
+      if (genes.blades) line('Leaves',genes.blades.length);
+      if (genes.tiers) line('Tiers',genes.tiers.length);
+      if (genes.spikes) line('Spikes',genes.spikes);
+      if (genes.waves) line('Vine turns',(genes.waves/2).toFixed(2));
+      if (genes.heads) {
+        line('Flower heads',genes.heads.length);
+        line('Markings',genes.markings);
+        for (const head of genes.heads) {
+          const side=head.side===0?'Main':head.side<0?'Left':'Right';
+          line(`${side} bud`,`${head.petals.length} petals · ${Math.round(head.tilt*180/Math.PI)}° · opens at ${Math.round(head.opening*100)}%`);
+        }
+      }
+    }
+    const raw=paper.querySelector('textarea');
+    raw.value=JSON.stringify(report,null,2);
+    const status=paper.querySelector('[role=status]');
+    paper.querySelector('button').onclick=async()=>{
+      try {await navigator.clipboard.writeText(raw.value);status.textContent='Copied.';}
+      catch {
+        raw.closest('details').open=true;raw.focus();raw.select();
+        status.textContent='Select Copy to copy the highlighted report.';
+      }
+    };
+  };
+}
+
 function plot(index) {
   const b = state.beds[index];
   if (!b) {
@@ -224,25 +274,35 @@ function plot(index) {
   }[status];
   const seedLeft=!study && b.growth===bloom && !b.harvest && (b.dead || status==='Fading');
   const watering=canWater(state,b);
+  const color=bloomColor(state,b);
   const actions=study ? `<a class="button" href="./sketch.html?flora=${study.id}">Open sketch</a>${grown?`<button id="cutting" ${b.harvest===state.day?'disabled':''}>Save cutting</button>`:''}<button id="lift">Return to journal</button>` :
     (grown ? `<button id="harvest" ${b.harvest===state.day?'disabled':''}>Collect seed</button><button id="keep">Keep in herbarium</button>` : '')+sketch(b.i);
   dialog(`${growing(b)}<h2></h2><p>${status||stages[stage(b)]} · Planted ${new Date(b.at).toLocaleDateString()}</p>
     <small>${profile.label} · #${b.record} · Generation ${record.generation}${record.parent?` · Parent #${record.parent}`:''}</small>
     <p class="muted">${note || (state.mode==='evergreen'?'Evergreen · no aging or thirst.':`Life cycle: ${profile.life/(24*hour)} garden days. Soil dries after ${profile.thirst/(24*hour)} days away.`)}</p>
     ${grown?'<a class="button primary" href="#cottage">Make a bouquet</a>':''}
-    ${!status && !grown?`<p>${Math.floor(b.growth/bloom*100)}% grown · ${b.water?`2× for up to ${Math.ceil(b.water/hour)} h away`:'Grows while you’re away'}</p>`:''}
+    ${!status && !grown?`<p>${Math.floor(b.growth/bloom*100)}% grown · ${b.water?`2× for up to ${Math.ceil(b.water/hour)} h away`:`${bloomHours(b)} h away from sprout to bloom`}</p>`:''}
     ${watering?`<button id="water" ${!state.drops?'disabled':''}>${icon('drop')} Water · ${state.drops||0} left</button>`:''}
     <div class="row">${actions}
+    ${color>0 && !b.pressed?'<button id="press-petal">Press petal</button>':''}
     ${state.tester && study && !status && !grown ? '<button id="preview-bloom" aria-pressed="false">Preview bloom</button>' : ''}
     ${seedLeft?'<button id="last-seed">Collect last seed</button>':''}
     ${!study && b.dead?'<button id="press">Press remains</button><button id="clear-bed">Clear plot</button>':''}</div>
+    ${state.tester?'<details class="gene-sheet"><summary>Gene clipboard</summary><div class="gene-paper">Reading traits…</div></details>':''}
     <p class="label">Move or swap with plot</p><div class="row">${state.beds.map((_,k) => `<button data-to="${k}" ${k===index?'disabled':''}>${k+1}</button>`).join('')}</div>`);
-  content.querySelector('h2').textContent=(study || plants[b.i]).name;
+  const name=(study || plants[b.i]).name;
+  content.querySelector('h2').textContent=name;
+  if (state.tester) geneClipboard(content.querySelector('.gene-sheet'),b,name,record);
   const done = () => {save();modal.close();garden();};
   content.dataset.health=status;
+  const press=content.querySelector('#press-petal');
+  if (press) press.onclick=()=>{
+    const palette=pressedPalette(b,(study||plants[b.i]).name,color);
+    if (!pressPetal(state,b,save,{palette})) return;
+    modal.close();garden();notify('Today’s color is preserved in your journal.');
+  };
   if (study) {
     const canvas=content.querySelector('.study-plant');
-    const color=bloomColor(state,b);
     drawStudy(canvas,b,color);
     const preview=content.querySelector('#preview-bloom');
     if (preview) preview.onclick=()=>{
@@ -292,7 +352,7 @@ function garden() {
     <div class="row garden-links"><a class="button" href="#cottage">${icon('cottage')} Cottage</a><button id="rain">${icon('drop')} ${state.drops||0} / 9</button></div>
     <div class="row stock">${icon('seed')}<span>${stock.join(' · ') || 'Empty satchel'}</span><small>+ Plant a seed</small></div>
     <div class="beds">${state.beds.map((b,k) => `<button class="bed">${b ? growing(b) : emptyPlot(k)}</button>`).join('')}</div>`;
-  $('#rain').onclick=()=>dialog(`<h2>Rain jar · ${state.drops||0} / 9</h2><p>Leave the website or hide all its tabs. Leaves appear after 12 hours away, flowers after 48.</p><p>Collect a drop every 4 hours away. Water to revive thirsty plants or boost growth for 6 hours.</p><p>${modeNotes[state.mode||'gentle']}</p>`);
+  $('#rain').onclick=()=>dialog(`<h2>Rain jar · ${state.drops||0} / 9</h2><p>Leave the website or hide all its tabs. Sketches bloom in 32–64 hours away. Fictional seeds take 48 hours.</p><p>Collect a drop every 4 hours away. Water to revive thirsty plants or boost growth for 6 hours.</p><p>${modeNotes[state.mode||'gentle']}</p>`);
   page.querySelectorAll('.bed').forEach((el,i) => {
     const b=state.beds[i];
     const name=b?.study ? state.studies.find(item=>item.id===b.study).name : b ? plants[b.i].name : 'Plant a seed';

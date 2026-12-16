@@ -50,16 +50,22 @@ export function bloomColor(world,bed) {
   const aging=(age-(life-4*day))/(4*day);
   return 1-Math.min(1,Math.max(0,drought,aging));
 }
+// Keep growth in the original 48-hour units so saved progress and stages still work.
+export function bloomHours(bed) {
+  return bed.study && bed.variant!==undefined ? 32+bed.variant%33 : 48;
+}
+const progress=(bed,ms)=>Math.round(ms*48/bloomHours(bed));
+const needsBoost=bed=>bed.growth+progress(bed,2*(bed.water||0))<bloom;
 export function canWater(world,bed) {
   const status=condition(world,bed);
   if (['Dead','Dormant','Fading'].includes(status)) return false;
-  return (world.mode!=='evergreen' && bed.dry>=day) || bed.growth+2*(bed.water||0)<bloom;
+  return (world.mode!=='evergreen' && bed.dry>=day) || needsBoost(bed);
 }
 export function water(world,bed) {
   if (!world.drops || !canWater(world,bed)) return;
   world.drops--;
   bed.dry=0;
-  if (bed.growth+2*(bed.water||0)<bloom) bed.water=(bed.water||0)+boost;
+  if (needsBoost(bed)) bed.water=(bed.water||0)+boost;
 }
 
 export const pressTime=day;
@@ -77,7 +83,8 @@ export function freshness(world,stem) {
 function grow(world,bed,duration) {
   const extra=Math.min(bed.water||0,duration);
   const before=bed.growth;
-  bed.growth=Math.min(bloom,before+duration+extra);
+  bed.growth=Math.min(bloom,before+progress(bed,duration+extra));
+  if (before<bloom && bed.growth===bloom) delete bed.pressed;
   bed.water=bed.growth===bloom?0:(bed.water||0)-extra;
   const record=world.lineage?.[bed.record-1];
   if (record && before<bloom && bed.growth===bloom) record.blooms++;

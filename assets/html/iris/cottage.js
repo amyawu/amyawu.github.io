@@ -1,6 +1,6 @@
 import {state,save} from './save.js';
 import {ready as canCut,leaf,bloom,hour,pressTime,vaseLife,freshness} from './growth.js';
-import {washes,sketchHue,plantName} from './herbarium.js';
+import {washes,sketchHue,plantName,pressPetal} from './herbarium.js';
 import {art,plants} from './plants.js';
 import {roomArt,ledges} from './cottage-art.js';
 
@@ -76,11 +76,8 @@ export function cottage(page,dialog,notify) {
       button.textContent=b.pressed?'In journal':'Press petal';
       button.disabled=!!b.pressed;
       button.onclick=()=>{
-        const specimen=b.study?{study:b.study}:{i:b.i};
-        (state.petals??=[]).push({...specimen,record:b.record,at:Date.now(),drying:stage==='Dried'?0:b.drying||pressTime,note:''});
-        b.pressed=true;
-        if (!save()) {state.petals.pop();b.pressed=false;return;}
-        display(index);
+        const drying=stage==='Dried'?0:b.drying||pressTime;
+                if (pressPetal(state,b,save,{drying})) display(index);
       };
       row.append(name,button);content.querySelector('.vase-stems').append(row);
     }
@@ -132,7 +129,7 @@ export function cottage(page,dialog,notify) {
     }
     cut.onclick=()=>{
       const flowers=[...chosen];
-      house.vases[index]=flowers.map(b=>({record:b.record,...(b.study?{study:b.study,thumbnail:b.thumbnail}:{i:b.i})}));
+      house.vases[index]=flowers.map(b=>({record:b.record,pressed:b.pressed,...(b.study?{study:b.study,thumbnail:b.thumbnail}:{i:b.i})}));
       for (const bed of flowers) {bed.growth=leaf;state.lineage[bed.record-1].cuts++;}
       if (!save()) {
         house.vases[index]=null;

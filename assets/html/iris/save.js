@@ -28,11 +28,12 @@ function validHistory(s) {
     history.every((r,k)=>source(r) && count(r.at) && count(r.blooms) && count(r.cuts) && count(r.age??0) && count(r.ended??0) &&
       [undefined,'Pressed','Cleared','Returned','Drought','Natural death'].includes(r.end) &&
       (r.parent===0?r.generation===1:matches(r.parent,r) && r.parent<=k && r.generation===history[r.parent-1].generation+1)) &&
-    s.beds.every(b=>!b || linked(b)) && Object.entries(s.entries).every(([i,e])=>parents(e.parents,{i:Number(i)})) &&
+    s.beds.every(b=>!b || (linked(b) && [undefined,true,false].includes(b.pressed))) && Object.entries(s.entries).every(([i,e])=>parents(e.parents,{i:Number(i)})) &&
     (s.studies||[]).every(item=>parents(item.parents,{study:item.id})) &&
     (s.cottage?.vases||[]).every(v=>!v || v.every(b=>linked(b) && count(b.drying??0) && count(b.freshWater??0) &&
       [undefined,true,false].includes(b.pressed) && [undefined,true,false].includes(b.refreshed))) &&
-    (s.petals===undefined || (Array.isArray(s.petals) && s.petals.every(p=>source(p) && linked(p) && count(p.at) && count(p.drying) && typeof p.note==='string')));
+    (s.petals===undefined || (Array.isArray(s.petals) && s.petals.every(p=>source(p) && linked(p) && count(p.at) && count(p.drying) && typeof p.note==='string' &&
+          (p.palette===undefined || (Array.isArray(p.palette) && p.palette.length===3 && p.palette.every(c=>typeof c==='string' && /^#[0-9a-f]{6}$/i.test(c)))))));
 }
 function validFlower(s,b) {
   return b && (b.study!==undefined ? png(b.thumbnail) && s.studies?.some(item=>item.id===b.study) :
