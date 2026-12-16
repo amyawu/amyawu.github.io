@@ -1,5 +1,6 @@
 import { streetMap } from './street-map.js';
 import { fieldGuide } from './field-guide.js';
+import {metres,reportedArea} from './flora.js';
 import { icon } from './illustrations.js';
 import { floraFeed } from './flora-feed.js';
 import { listening } from './listening.js';
@@ -36,6 +37,7 @@ export function localOnlyEnabled() {
 }
 
 export function walk(root, api) {
+  const {tester}=api;
   const view = document.createElement('div');
   view.className = 'iris-walk panel';
   view.innerHTML = `<style>
@@ -58,16 +60,17 @@ export function walk(root, api) {
     .iris-walk summary{cursor:pointer;margin-bottom:8px}
     .iris-walk a{margin:0;padding:0}
   </style>
-  <h2>Wander</h2>
+  <h2>Wander${tester?' · Tester':''}</h2>
+    ${tester?'':'<p class="muted">Enable local flora and start a walk. Tap a blip within 100 m or follow the petals and listen. Stay on public paths.</p>'}
   <p role="status"></p>
 
   <div data-auto><label><input type="checkbox" data-only> ❀ Local flora only</label>
     <label><input type="checkbox" data-flora> Auto-discover flora</label>
     <details data-notice>
       <summary>Maps & flora share your area and IP · Details</summary>
-      <p>Controls uses one location fix. Walk follows GPS until you stop or hide the page. OpenStreetMap receives your area and IP. Map tiles may be cached.</p>
+      <p>${tester?'Controls uses one location fix. ':''}Walk follows GPS until you stop or hide the page. OpenStreetMap receives your area and IP. Map tiles may be cached.</p>
       <p>Either flora option shares your IP and map position rounded to 0.01° with iNaturalist and loads photos automatically. This browser remembers your choice.</p>
-      <p>Passenger mode collects quietly. Daily finds are fictional and need no GPS.</p>
+      <p>Passenger mode collects quietly. ${tester?'Daily finds are fictional and need no GPS.':''}</p>
     </details>
   </div>
   <div class="row mode-bar"><button type="button" data-manual>${icon('controls')}Controls</button><button type="button" data-start>${icon('walk')}Walk · GPS</button><button type="button" data-stop hidden>Stop</button></div>
@@ -85,10 +88,10 @@ export function walk(root, api) {
     </div>
     <div data-arrival hidden><span role="status"></span><button type="button" aria-label="Dismiss flora notice">×</button></div>
     <div data-map hidden></div>
-    <details data-legend><summary>Map key & nearby plants</summary>
-      <p class="muted">♫ Each species chimes once per walk when you come within 65 m. Petals drift toward reports within 200 m. Follow petals to focus on one species. Markers are rounded reports, not exact sightings. Keep volume low enough to hear your surroundings.</p>
-      <p class="muted">Tap to move · WASD / arrows / stick · E or A to inspect</p>
-      <p class="muted">◎ Reported areas · Tap a blip to follow petals · ➤ off-screen · ❀ Groups · <span data-fiction>✦ Fictional seeds ·</span> ○ Saved. Not exact sites.</p>
+    <details data-legend><summary>${tester?'Map key & nearby plants':'Map key'}</summary>
+      <p class="muted">♫ Each species chimes once per walk when you come within 65 m. Petals drift toward reports within 200 m. ${tester?'Follow petals to focus on one species.':''} Markers are rounded reports, not exact sightings. Keep volume low enough to hear your surroundings.</p>
+      ${tester?'<p class="muted">Tap to move · WASD / arrows / stick · E or A to inspect</p>':''}
+      <p class="muted">◎ Reported areas · ${tester?'Tap a blip to follow petals · ➤ off-screen · ❀ Groups ·':'Tap within 100 m ·'} <span data-fiction>✦ Fictional seeds ·</span> ○ Saved. Not exact sites.</p>
       <div data-records></div>
     </details>
     <div class="row travel"><label data-passenger><input type="checkbox"> Passenger mode</label>
@@ -107,7 +110,14 @@ export function walk(root, api) {
   const get = selector => view.querySelector(selector);
   const start = get('[data-start]'), stopButton = get('[data-stop]');
   const only=get('[data-only]');
-  const guide = fieldGuide(get('[data-records]'),api.showFlora);
+  get('[data-demo]').hidden=!tester;
+  function reachable(row) {
+    if (tester) return true;
+    const point=session?.fix;
+    return !!point && !fast && !passenger.checked && !document.hidden &&
+      Math.abs(Date.now()-point.time)<=20000 && metres(point,reportedArea(row))<=100;
+  }
+  const guide = fieldGuide(get('[data-records]'),api.showFlora,tester,reachable,api.notify);
   const map = streetMap(get('[data-map]'), {
     ...api,guide,localOnly:()=>only.checked,
     moved(p) {
@@ -134,7 +144,7 @@ export function walk(root, api) {
   release.onclick=guide.untrack;
   get('[data-map]').prepend(preview,release);
   records.addEventListener('flora-change',()=>{
-    guide.preview(preview);
+    if (tester) guide.preview(preview);
     release.hidden=!guide.tracking;
     map.redraw();
     audio.update();
@@ -219,7 +229,8 @@ export function walk(root, api) {
     awake.hidden=!session || session.manual || !!quiet;
     if (quiet && lock) resetWake();
     if (!awake.hidden && wakeButton.hidden) wakeStatus.textContent='Screen wake lock unavailable.';
-    get('[data-daily]').hidden=get('[data-fiction]').hidden=only.checked;
+    get('[data-daily]').hidden=!tester || only.checked;
+    get('[data-fiction]').hidden=only.checked;
     get('[data-private]').hidden=only.checked;
     if (only.checked && !session) passenger.checked=false;
     get('h2').hidden = !!session;
@@ -229,7 +240,8 @@ export function walk(root, api) {
     get('[data-sky]').closest('details').hidden = !session;
     if (session && stopButton.hidden) get('[data-notice]').open=false;
     get('[data-passenger]').hidden = only.checked || !!session?.manual;
-    manual.hidden = start.hidden = !!quiet && !!session;
+    start.hidden = !!quiet && !!session;
+        manual.hidden = !tester || start.hidden;
     manual.setAttribute('aria-pressed', !!session?.manual);
     start.setAttribute('aria-pressed', !!session?.showMap && !session.manual);
     manual.disabled = !!session?.manual || fast || passenger.checked;
@@ -239,7 +251,7 @@ export function walk(root, api) {
     const status = fast
       ? 'Travel detected. Play paused. Resume GPS if needed and stay still for a safe reading.'
       : quiet ? 'Passenger mode. Put your screen away. Stop GPS when safely parked to review finds.'
-      : session && !session.showMap ? 'GPS only · Choose Walk or Controls for local flora.' : message;
+      : session && !session.showMap ? 'GPS only · Choose Walk for local flora.' : message;
     const banner = get('[role=status]');
     if (banner.textContent !== status) banner.textContent = status;
     if (quiet) return;
@@ -287,7 +299,7 @@ export function walk(root, api) {
       // Approximate fixes are useful for regional records, never for movement rewards.
       s.area = valid && p.error<=2000 ? p : null;
       if (s.area) feed.update(); else feed.pause();
-      message = s.area ? 'Approximate area · waiting for better GPS to collect walking rewards.' : 'Location too imprecise. Try Controls or Kew Gardens.';
+      message = s.area ? 'Approximate area · waiting for better GPS to collect walking rewards.' : 'Location too imprecise. Try again outdoors.';
       if (valid && s.showMap && !fast && !passenger.checked) map.update(p);
       else map.clear();
       refresh();
@@ -357,6 +369,7 @@ export function walk(root, api) {
   manual.onclick = () => beginManual(session?.fix);
   get('[data-demo]').onclick = () => beginManual({lat:51.4787,lon:-0.2956,error:0});
   function beginManual(origin) {
+    if (!tester) return;
     if (disposed || fast || document.hidden) return;
     if (session) stop('',true);
     passenger.checked=false;
@@ -388,7 +401,7 @@ export function walk(root, api) {
     try {
       s.watch = navigator.geolocation.watchPosition(p => position(s, p), error => {
         if (session !== s) return;
-        stop(error.code === 1 ? 'Location permission denied. Stationary finds are still available.' : 'GPS lost. Try again outdoors.');
+        stop(error.code === 1 ? 'Location permission denied. Allow GPS to walk or choose Tester in Settings.' : 'GPS lost. Try again outdoors.');
       }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
     } catch {
       stop('GPS unavailable. Use HTTPS or localhost and allow location access.');

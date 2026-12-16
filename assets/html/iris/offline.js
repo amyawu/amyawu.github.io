@@ -1,7 +1,7 @@
 // Only the game's own static files. No location requests, street tiles or room data.
 const cacheName = `iris-shell-v2:${self.registration.scope}`;
 const files = ['listening.js','herbarium.js','growth.js','cottage.js','cottage-art.js','index.html','paper.css','game.js','atlas.js','walk.js','live-trail.js',
-  'street-map.js','iris-icon.svg','plants.js','save.js','sketch.html','sketch.js',
+  'street-map.js','sketch-growth.js','iris-icon.svg','plants.js','save.js','sketch.html','sketch.js',
   'field-guide.js','flora.js','flora-feed.js','heritage.js','illustrations.js','game-ui.css','iris.svg'];
 const urls = new Set(files.map(file => new URL(file, self.registration.scope).href));
 

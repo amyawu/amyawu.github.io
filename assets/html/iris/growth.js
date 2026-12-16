@@ -37,6 +37,19 @@ export function condition(world,bed) {
   return '';
 }
 export const ready=(world,bed)=>stage(bed)===2 && !condition(world,bed);
+
+// Dryness and age run independently. Use the worse of the two, so watering
+// restores a drought-stressed bloom without reversing its natural decline.
+export function bloomColor(world,bed) {
+  if (bed.growth!==bloom || bed.dead) return 0;
+  if (world.mode==='evergreen') return 1;
+  const {life,thirst,rest}=care(world,bed);
+  const age=bed.age||0;
+  if (rest && age%(28*day)>=24*day) return 0;
+  const drought=((bed.dry||0)-thirst-day)/(3*day);
+  const aging=(age-(life-4*day))/(4*day);
+  return 1-Math.min(1,Math.max(0,drought,aging));
+}
 export function canWater(world,bed) {
   const status=condition(world,bed);
   if (['Dead','Dormant','Fading'].includes(status)) return false;

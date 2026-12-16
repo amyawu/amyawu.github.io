@@ -50,7 +50,7 @@ export function liveTrail(root, api, show) {
             e.stopPropagation();
             if (Math.hypot(el.east,el.south)<=22) api.find(item);
             else if (manual) target={x:el.east,y:el.south,item};
-            else api.notify('Out of reach. Use Controls to explore virtually.');
+            else api.notify('Out of reach. Walk closer to the seed.');
           };
           markers.set(id,el); layer.append(el);
         }

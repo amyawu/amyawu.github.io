@@ -194,7 +194,7 @@ function frame(time) {
   requestAnimationFrame(frame);
   const seconds = Math.min((time-previous)/1000, 0.05);
   previous = time;
-  const pad = Array.from(navigator.getGamepads?.() ?? []).find(Boolean);
+  const pad = world.tester ? Array.from(navigator.getGamepads?.() ?? []).find(Boolean) : null;
   const buttons = pad?.buttons.map(b => b.pressed) ?? [];
   const tapped = n => buttons[n] && !held[n];
   if (document.hidden || typeof pointer === 'number') { held = buttons; return; }
