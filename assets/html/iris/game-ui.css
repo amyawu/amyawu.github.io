@@ -172,6 +172,7 @@ body[data-screen=home] {
 .iris-walk .mode-bar {justify-content:center}
 .iris-walk [role=status] {text-align:center;margin-bottom:5px}
 .iris-walk .street-window .blips button:hover {background:black;color:white}
+.blips button.offset::before {content:'';position:absolute;left:50%;top:50%;width:46px;height:2px;background:linear-gradient(to right,transparent 16px,#333 16px);transform-origin:left center;transform:rotate(var(--pin-angle));pointer-events:none}
 .iris-walk .street-window .credits {z-index:2}
 .iris-walk [data-auto] {text-align:center;margin:8px 0}
 .iris-walk [data-awake] {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 10px;font-size:14px;text-align:center}
