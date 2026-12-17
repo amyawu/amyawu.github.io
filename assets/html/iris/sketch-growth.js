@@ -1,6 +1,9 @@
 import {bloom,leaf} from './growth.js';
+import {isOriginal} from './moon.js';
 import {sketchHue,washes} from './herbarium.js';
-import {growthForm,regionalByKey} from './regional.js';
+import {growthForm,regionalByKey,isWorld,isRegional,traditions,taxa} from './regional.js';
+import {anatomyFor} from './anatomy.js';
+import {folklorePattern} from './heritage.js';
 import {architecture,formHue,leafy,paintBotanical} from './botanical.js';
 import {drawFibre,fibreFor} from './studio.js';
 
@@ -10,7 +13,7 @@ const shapes=new WeakMap();
 
 // Read the planted ink, not the editable draft or reference photo. This also
 // works for old gardens and respects erasing, without storing a second image.
-function measure(image,variant,kind) {
+function measure(image,variant,matchPetals) {
   const ctx=document.createElement('canvas').getContext('2d');
   const w=196,h=140;
   ctx.drawImage(image,0,0,w,h);
@@ -36,6 +39,14 @@ function measure(image,variant,kind) {
   const base=neck ? rows.filter(r=>r.y>=neck.y) : [];
   const reach=side=>Math.max(0,...base.map(r=>side*((side<0?r.left:r.right)-foot)))/height;
 
+  const ink={
+    lean:clamp((cx-foot)/height*70,-26,26),
+    bend:neck ? clamp(((neck.left+neck.right)/2-(cx+foot)/2)/height*80,-17,17) : 0,
+    leaves:neck ? [reach(-1),reach(1)] : [.28,.36],
+    petals:[]
+  };
+  if (!matchPetals) return ink;
+
   // Sample the outline around the crown. Count distinct lobes, suppressing
   // tiny undulations from pencil jitter and filling gaps in open contours.
   const radii=Array(48).fill(0);
@@ -53,20 +64,22 @@ function measure(image,variant,kind) {
         r-Math.min(smooth[(i+45)%48],smooth[(i+3)%48])>max*.09 &&
         peaks.every(p=>Math.min(Math.abs(p-i),48-Math.abs(p-i))>=4)) peaks.push(i);
   });
-  const petals=kind==='flower' ? matchFlower(crown,cx,cy,max,peaks,smooth,variant) : [];
-  return {
-    lean:clamp((cx-foot)/height*70,-26,26),
-    bend:neck ? clamp(((neck.left+neck.right)/2-(cx+foot)/2)/height*80,-17,17) : 0,
-    leaves:neck ? [reach(-1),reach(1)] : [.28,.36],
-    petals
-  };
+  ink.petals=matchFlower(crown,cx,cy,max,peaks,smooth,variant);
+  return ink;
 }
 
 // Use the same curves in the small matching canvas and the final illustration.
-function petalPath({length,width,roundness,skew},radius) {
+function petalPath({length,width,roundness,skew,notched},radius) {
   const tip=radius*length, side=width*tip;
   const p=new Path2D();
   p.moveTo(0,0);
+  if (notched) {
+    p.quadraticCurveTo(-side,-tip*.7,-side*.66,-tip);
+    p.lineTo(0,-tip*.84);
+    p.lineTo(side*.66,-tip);
+    p.quadraticCurveTo(side,-tip*.7,0,0);
+    return p;
+  }
   p.bezierCurveTo(-side*(1-skew),-tip*.38,-side*roundness,-tip,0,-tip);
   p.bezierCurveTo(side*roundness,-tip,side*(1+skew),-tip*.38,0,0);
   return p;
@@ -128,22 +141,86 @@ const fallback={lean:0,bend:4,leaves:[.28,.36],petals:Array.from({length:5},(_,i
 }))};
 
 
+function shootLeaves({foliage,narrow,lobed},first,random) {
+  const blades=[];
+  function blade(side,u,rise,length=1) {
+    blades.push({side,u,rise,length:length*(.88+random()*.24),
+      width:narrow?.09:.23+random()*.08,lobed});
+  }
+  function pair(u,rise,length) {
+    blade(first,u,rise,length);
+    blade(-first,u,rise,length);
+  }
+  switch (foliage) {
+    case 'whorl':
+      pair(.56,.2);
+      blade(first,.56,-1.2,.72);
+      break;
+    case 'single': blade(first,0,1.1); break;
+    case 'rosette':
+      pair(0,.12);
+      pair(0,.65,.83);
+      pair(0,1.5,.65);
+      break;
+    case 'pair': pair(.33,.56); break;
+    case 'opposite': pair(.16,.35); pair(.46,.32); break;
+    case 'alternate':
+      for (let i=0;i<4;i++) blade(i%2?-first:first,.12+i*.14,.42,1.2-i*.12);
+      break;
+  }
+  return blades;
+}
+
+// A cluster belongs to one shoot, including when cut for a vase.
+function shootHeads({parts,maxParts=parts,width,cluster=1,notched},angle,random) {
+  return Array.from({length:cluster},(_,i)=>{
+    const count=parts+Math.floor(random()*(maxParts-parts+1));
+    // Reserve the last flower for the centre; pack dense umbels in two rings.
+    const outer=Math.min(9,cluster-1), inner=i>=outer;
+    const ring=inner?cluster-1-outer:outer;
+    const a=tau*(inner?i-outer:i)/Math.max(1,ring)+angle+(cluster===3?Math.PI/2:0);
+    const reach=i===cluster-1?0:inner?13:29;
+    const size=cluster===1?.94:cluster===3?.56:cluster===5?.42:.23;
+    return {side:0,dx:Math.sin(a)*reach,dy:Math.cos(a)*reach*.7,
+      size:size*(.9+random()*.1),tilt:angle+random()*.25,facing:.82+random()*.18,
+      start:.36+random()*.1,opening:.66+random()*.13,budWidth:.8,budHeight:1.4,tip:angle,
+      petals:Array.from({length:count},(_,j)=>({angle:tau*(j+random()*.06)/count,
+        width:width*(.9+random()*.2),length:.9+random()*.1,roundness:.85+random()*.25,
+        skew:random()*.2-.1,notched}))};
+  });
+}
+
+// An invented name is a label, not a species identification.
+function studyStyle(bed,name='') {
+  const key=isOriginal(bed.study)?'':name.trim().replace(/\s+/g,' ').toLowerCase();
+  const model=regionalByKey.get(bed.study) || traditions.get(key);
+  const drawing=anatomyFor(taxa[model?.key] ?? key)?.drawing;
+  return {kind:growthForm(key),model,drawing};
+}
+
 // Each planting gets its own proportions. Never roll new traits during painting.
 function generate(image,bed,name) {
   const variant=bed.variant ?? bed.at ?? 0;
   let seed=Math.imul(variant,2654435761)>>>0;
   // Separate studies that share a drawing family without rerolling legacy plants.
-  if (regionalByKey.get(bed.study)?.form) {
+  if (isWorld(bed.study) || regionalByKey.get(bed.study)?.form) {
     for (const ch of bed.study) seed=Math.imul(seed^ch.charCodeAt(0),16777619)>>>0;
   }
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-  const kind=growthForm(name);
-  const ink=(image && measure(image,variant,kind)) || fallback;
+  const {kind,model,drawing}=studyStyle(bed,name);
+  const ink=(image && measure(image,variant,kind==='flower' && !drawing)) || fallback;
   const lean=clamp(ink.lean+(random()-.5)*24,-29,29), bend=ink.bend+(random()-.5)*26;
   const leaves=ink.leaves.map(width=>clamp(width*(.65+random()*.7),.08,.58));
   const angle=(random()-.5)*.95, spread=.73+random()*.44;
+
+  if (drawing) {
+    const height=62+random()*17, first=random()<.5?-1:1;
+    const blades=shootLeaves(drawing,first,random);
+    const heads=shootHeads(drawing,angle,random);
+    return {kind,lean,bend:bend*.45,leaves,angle,spread,height,blades,heads,model,drawing,
+      markings:drawing.disc?0:.7};
+  }
   let petals=ink.petals;
-  if (bed.study==='trillium') petals=Array.from({length:3},(_,i)=>({...fallback.petals[i],angle:tau*i/3,width:.78}));
   if (kind==='sunflower' || kind==='iris') {
     const iris=kind==='iris', count=iris?6:13+Math.floor(random()*8);
     petals=Array.from({length:count},(_,i)=>({
@@ -157,8 +234,8 @@ function generate(image,bed,name) {
   const height=kind==='fern'||kind==='vine'?65+random()*23:56+random()*25;
   const plan=architecture(kind,random,{height,lean,bend});
   if (plan) {
-    if (kind==='willow' && regionalByKey.get(bed.study)?.hue!==undefined) plan.racemes=true;
-    return {kind,height,lean,bend,leaves,plan};
+    if (kind==='willow' && model?.hue!==undefined) plan.racemes=true;
+    return {kind,height,lean,bend,leaves,plan,model};
   }
   const count=1+Math.floor(random()*6), first=random()<.5?1:-1;
   const blades=Array.from({length:count},(_,i)=>({
@@ -179,15 +256,27 @@ function generate(image,bed,name) {
       skew:p.skew+(random()-.5)*.34}))
   }));
   const markings=random(), waves=1.7+random()*2.4, curl=first*(.5+random()*.6);
-  return {kind,lean,bend,leaves,angle,spread,tiers,height,blades,heads,markings,waves,curl};
+  return {kind,lean,bend,leaves,angle,spread,tiers,height,blades,heads,markings,waves,curl,model};
 }
 
-function bloomPaint(bed,kind,color) {
+function bloomPaint(bed,{kind,model:study,drawing},color) {
   const seed=Math.imul(bed.variant ?? bed.at ?? 0,2246822519)>>>0;
-  const study=regionalByKey.get(bed.study);
-  const hue=study?.hue!==undefined ? study.hue+(seed%19-9) :
-    (formHue(kind) ?? {sunflower:43,lavender:267,iris:257}[kind] ?? sketchHue(bed.study))+(seed%49-24);
   const wash=(h,s,l)=>`hsl(${h} ${s*color}% ${100-(100-l)*color}%)`;
+  if (drawing?.pigment) {
+    const {h,s,l}=drawing.pigment;
+    const sample=([min,max],bits)=>min+bits%(max-min+1);
+    const hue=sample(h,seed), saturation=sample(s,seed>>>8), light=sample(l,seed>>>16);
+    const ink=`hsl(${hue} ${Math.min(saturation,50)*color}% ${9+26*color}%)`;
+    const base=wash(hue,saturation,light);
+    const tip=wash(hue,saturation,Math.round((light+l[1])/2));
+    return {ink,base,tip,wash};
+  }
+  if (kind==='lily') {
+    const base=wash(70,35,96);
+    return {ink:`hsl(90 ${50*color}% ${9+26*color}%)`,base,tip:base,wash};
+  }
+  const hue=isOriginal(bed.study) ? seed%360 : study?.hue!==undefined ? study.hue+(seed%19-9) :
+    (formHue(kind) ?? {sunflower:43,lavender:267,iris:257}[kind] ?? sketchHue(bed.study))+(seed%49-24);
   const foliage=leafy(kind) && study?.hue===undefined;
   const ink=foliage?`hsl(138 ${34*color}% ${9+19*color}%)`:`hsl(${hue} ${50*color}% ${9+26*color}%)`;
   const base=study?.pale?wash(hue,39,94):foliage?wash(122,32,78):wash(hue,55+(seed>>>8)%35,53+(seed>>>16)%22);
@@ -198,12 +287,17 @@ function bloomPaint(bed,kind,color) {
 // Freeze pigments, not a reference to a plant that may later recover or disappear.
 export function pressedPalette(bed,name,color) {
   const ctx=document.createElement('canvas').getContext('2d');
-  const {ink,base,tip}=bloomPaint(bed,growthForm(name),color);
-  const [top,mid]=bed.study?[]:washes[bed.i];
-  return (bed.study?[ink,base,tip]:[top,mid,top]).map((paint,i)=>{
+  const {ink,base,tip}=bloomPaint(bed,studyStyle(bed,name),color);
+  // Study washes already include fading. Only SVG washes need alpha compositing.
+  if (bed.study) return [ink,base,tip].map(paint=>{
+    ctx.fillStyle=paint;
+    return ctx.fillStyle;
+  });
+  const [top,mid]=folklorePattern(bed.region) || washes[bed.i];
+  return [top,mid,top].map((paint,i)=>{
     ctx.fillStyle=i?'white':'#171717';
     ctx.fillRect(0,0,1,1);
-    ctx.globalAlpha=bed.study?1:color;
+    ctx.globalAlpha=color;
     ctx.fillStyle=paint;
     ctx.fillRect(0,0,1,1);
     ctx.globalAlpha=1;
@@ -213,7 +307,7 @@ export function pressedPalette(bed,name,color) {
 
 function paint(canvas,shape,growth,bed,color) {
   const {kind,lean,bend,leaves,tiers,spread,angle,blades,heads,markings}=shape;
-  const colors=bloomPaint(bed,kind,color);
+  const colors=bloomPaint(bed,shape,color);
   const {ink,base,tip,wash}=colors;
   const ctx=canvas.getContext('2d');
   ctx.setTransform(canvas.width/196,0,0,canvas.height/140,0,0);
@@ -236,6 +330,8 @@ function paint(canvas,shape,growth,bed,color) {
   const height=20+(shape.height-20)*Math.sqrt(t), x=98+lean*t, y=122-height;
   const mid=(98+x)/2+bend*t;
   if (kind==='fern' || kind==='vine') {
+    ctx.strokeStyle=ink;
+    ctx.fillStyle=base;
     const vine=kind==='vine';
     const spine=u=>98*(1-u)**2+2*mid*u*(1-u)+x*u*u+
       (vine?14*shape.curl*Math.sin(u*Math.PI*shape.waves)*unfurl:0);
@@ -274,6 +370,25 @@ function paint(canvas,shape,growth,bed,color) {
     const {side,u,length,rise,curl,width}=blade;
     const size=clamp((t-i*.065)*4+(i===0 ? .38 : 0));
     if (!size) continue;
+    if (shape.drawing) {
+      const reach=length*size*(34+leaves[side<0?0:1]*22);
+      ctx.save();
+      ctx.translate(stemX(u),122-height*u);
+      ctx.rotate(Math.atan2(-rise,side));
+      ctx.scale(reach/40,reach/40);
+      ctx.lineWidth=2.4;
+      if (blade.lobed) {
+        draw('M0 0L11 0');
+        draw('M11 0Q5 -22 17 -12Q23 -28 28 -10Q52 0 28 10Q23 28 17 12Q5 22 11 0Z',true);
+      } else {
+        const w=width*40;
+        draw(`M0 0C10 ${-w} 27 ${-w} 40 0C27 ${w} 10 ${w} 0 0Z`,true);
+      }
+      ctx.lineWidth=1.2;
+      draw('M0 0H32');
+      ctx.restore();
+      continue;
+    }
     const dx=side*length*size*(20+leaves[side<0?0:1]*39);
     const dy=Math.min(height*(1-u)*.65,Math.abs(dx)*rise);
     ctx.save();
@@ -284,6 +399,15 @@ function paint(canvas,shape,growth,bed,color) {
   }
   if (t<.35) return;
   if (kind!=='lavender') {
+    const cluster=shape.drawing?.cluster;
+    if (cluster) {
+      ctx.save();ctx.lineWidth=1.8;
+      for (const head of heads) {
+        const progress=clamp((t-head.start)/(head.opening-head.start));
+        if (progress) draw(`M${stemX(.64)} ${122-height*.64}L${x+head.dx*progress} ${y+head.dy*progress}`);
+      }
+      ctx.restore();
+    }
     for (const head of heads) {
       if (t<head.start) continue;
       const progress=clamp((t-head.start)/(head.opening-head.start));
@@ -296,7 +420,9 @@ function paint(canvas,shape,growth,bed,color) {
         const control=origin?hx:(root+hx)/2+bend*.4;
         draw(`M${root} ${122-height*origin}Q${control} ${origin?122-height*origin:(122+hy)/2} ${hx} ${hy}`);
       }
-      ctx.save();ctx.translate(hx,hy);ctx.rotate(head.tilt);
+      ctx.save();
+      ctx.translate(hx+(head.dx??0)*progress,hy+(head.dy??0)*progress);
+      ctx.rotate(head.tilt);
       ctx.scale(head.size,head.size);
       paintHead(head,progress,open);
       ctx.restore();
@@ -348,7 +474,8 @@ function paint(canvas,shape,growth,bed,color) {
     ctx.strokeStyle=ink;
     const radius=10+22*open;
     ctx.scale(spread,head.facing);
-    if (kind==='sunflower') ctx.lineWidth=2.2;
+    const disc=shape.drawing?.disc;
+    if (kind==='sunflower' || disc) ctx.lineWidth=2.2;
     const tint=ctx.createRadialGradient(0,0,4,0,0,radius);
     tint.addColorStop(0,base);
     tint.addColorStop(1,tip);
@@ -369,6 +496,14 @@ function paint(canvas,shape,growth,bed,color) {
       }
       ctx.restore();
     }
+    if (disc) {
+      ctx.fillStyle=disc==='yellow'?wash(44,90,57):wash(24,53,30);
+      const cone=disc==='cone';
+      ctx.beginPath();
+      ctx.ellipse(0,cone?-radius*.15:0,radius*.35,radius*(cone?.5:.35),0,0,tau);
+      ctx.fill();ctx.stroke();
+      return;
+    }
     const sunflower=kind==='sunflower';
     ctx.fillStyle=sunflower?wash(27,52,38):wash(42,88,66);
     ctx.beginPath();ctx.arc(0,0,sunflower?radius*.45:3+open*3,0,tau);ctx.fill();ctx.stroke();
@@ -384,18 +519,23 @@ export function regionalThumbnail(item,variant) {
 }
 
 function studyShape(bed,name) {
-  if (!shapes.has(bed) && regionalByKey.has(bed.study)) shapes.set(bed,generate(null,bed,name));
-  if (!shapes.has(bed)) {
+  const cached=shapes.get(bed);
+  if (cached && (!name || cached.name===name)) return cached.shape;
+  let shape;
+  if (isRegional(bed.study)) shape=generate(null,bed,name);
+  else {
     const image=new Image();
     image.src=bed.thumbnail;
-    shapes.set(bed,image.decode().then(()=>generate(image,bed,name),()=>generate(null,bed,name)));
+    shape=image.decode().then(()=>generate(image,bed,name),()=>generate(null,bed,name));
   }
-  return shapes.get(bed);
+  shapes.set(bed,{name,shape});
+  return shape;
 }
 
 // Take a shoot from the saved plant, without changing its garden artwork or genes.
 function cuttingShape(shape) {
   const {plan,heads}=shape;
+  if (shape.drawing) return shape;
   if (!plan) return heads?.length>1?{...shape,heads:heads.slice(-1)}:shape;
   if (plan.tree) {
     const stems=plan.stems.slice(0,3).map((s,i)=>({...s,
@@ -420,11 +560,13 @@ export async function drawCutting(canvas,bed,name,dx,dy,scale,color) {
   const extra=Math.max(0,Math.hypot(dx,dy)-size*Math.hypot(x,y));
   const ctx=canvas.getContext('2d');
   ctx.setTransform(2,0,0,2,300,404);
-  ctx.rotate(Math.atan2(dx,dy)-Math.atan2(x,y));
+  // Extend along the vase slot, then compensate for the shoot's own lean.
+  ctx.rotate(Math.atan2(dx,dy));
   ctx.translate(0,-extra);ctx.scale(size,size);
   ctx.lineWidth=2.6;ctx.lineCap='round';ctx.strokeStyle=color?'#326342':'#171717';
   if (color && shape.plan?.twig) ctx.strokeStyle='#76553b';
   ctx.beginPath();ctx.moveTo(0,-2);ctx.lineTo(0,extra/size+3);ctx.stroke();
+  ctx.rotate(-Math.atan2(x,y));
   ctx.drawImage(flower,-98,-122,196,140);
   canvas.dataset.ready='true';
 }
@@ -432,7 +574,7 @@ export async function drawCutting(canvas,bed,name,dx,dy,scale,color) {
 export async function studyGenes(bed,name) {
   const shape=await studyShape(bed,name);
   const {kind,lean,bend,height,blades,heads,tiers,markings,spread,angle,waves,curl,leaves}=shape;
-  const {ink,base,tip}=bloomPaint(bed,kind,1);
+  const {ink,base,tip}=bloomPaint(bed,shape,1);
   const seed=(bed.variant ?? bed.at ?? 0)>>>0;
   const traits={seed,kind,height,lean,bend,spread,pigment:{ink,base,tip}};
   if (shape.plan) return {...traits,leaves,plan:shape.plan};

@@ -74,7 +74,8 @@ export function paintBotanical(ctx,shape,t,colors,seedHead) {
       for (const p of rings[0]) at(0,0,p.angle,p.reach,()=>{
         path(`M0 0V${-r}m-3 2l3 -3l3 3`);
       });
-      oval(0,0,3,3,leaf);return;
+      oval(0,0,3,3,base);
+      oval(0,0,1.5,1.5,tip);return;
     }
     if (kind==='tulip') {
       for (const [i,p] of rings[0].entries()) {
@@ -126,7 +127,7 @@ export function paintBotanical(ctx,shape,t,colors,seedHead) {
       path(`M${x} ${y}q${side*6} -2 ${side*7} 5`);
       at(x+side*7,y+5,lily?0:-side*.61,size,()=>{
         ctx.lineWidth=1.7;ctx.strokeStyle=ink;
-        if (lily) path('M0 0C-6 0 -4 6 -7 10L-3 9L0 12L3 9L7 10C4 6 6 0 0 0Z',wash(70,35,96));
+        if (lily) path('M0 0C-6 0 -4 6 -7 10L-3 9L0 12L3 9L7 10C4 6 6 0 0 0Z',base);
         else {
           path('M-7 15Q-6 -2 0 0Q6 -2 7 15Q0 21 -7 15Z',tip);
           oval(0,14,7,4,base);ctx.lineWidth=1;
@@ -160,7 +161,7 @@ export function paintBotanical(ctx,shape,t,colors,seedHead) {
         ctx.restore();
       } else path(`M${trunkX} -41Q${x} -39 ${x} ${-h}`);
       if (kind==='willow') {
-        ctx.save();ctx.lineWidth=1.5;
+        ctx.save();ctx.lineWidth=1.5;ctx.strokeStyle=ink;
         for (const [j,p] of stem.whorls[0].slice(0,4).entries()) {
           const dx=(j-1.5)*size*.42, drop=(h-9)*p.reach*(.64+j*.11);
           path(`M${x} ${-h}q${dx*1.6} -13 ${dx} ${drop}`);
@@ -169,13 +170,17 @@ export function paintBotanical(ctx,shape,t,colors,seedHead) {
               const u=k/6;
               oval(x+dx*u*(3.2-2.2*u),-h-26*u*(1-u)+drop*u*u,3-u,3.6-u,k%2?base:tip,p.skew);
             }
-          } else oval(x+dx,drop-h,1.8,5,leaf,p.skew);
+          } else oval(x+dx,drop-h,1.8,5,base,p.skew);
         }
         ctx.restore();
       } else if (kind==='cherry') {
         at(x,-h,tilt,.25+.75*open,()=>cluster(stem,size));
       } else {
-        for (const p of stem.whorls[0].slice(0,4)) oval(x+size*.61*Math.cos(p.angle*2),-h+size*.36*Math.sin(p.angle*2),size*.75*p.reach,size*.48,leaf,p.skew);
+        ctx.save();ctx.strokeStyle=ink;
+        for (const [j,p] of stem.whorls[0].slice(0,4).entries()) {
+          oval(x+size*.61*Math.cos(p.angle*2),-h+size*.36*Math.sin(p.angle*2),size*.75*p.reach,size*.48,j%2?base:tip,p.skew);
+        }
+        ctx.restore();
       }
       continue;
     }

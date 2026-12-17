@@ -1,12 +1,14 @@
-import {plants} from './plants.js';
+import {plants,fictionalName} from './plants.js';
 import {pressTime} from './growth.js';
-import {regionalByKey} from './regional.js';
+import {isRegional,isWorld} from './regional.js';
+import {isOriginal} from './moon.js';
+import {inspiration} from './heritage.js';
 
 // One-based numbers are permanent journal references, independent of plot or vase.
 export function register(world,bed,parent=0) {
   const records=world.lineage??=[];
   if (bed.record) return records[bed.record-1];
-  const plant=bed.study?{study:bed.study}:{i:bed.i};
+  const plant=bed.study?{study:bed.study}:{i:bed.i,region:bed.region};
   const record={...plant,parent,generation:parent?records[parent-1].generation+1:1,
     at:bed.at,blooms:bed.growth>=48*3600000?1:0,cuts:0};
   bed.record=records.push(record);
@@ -20,9 +22,15 @@ export function archive(world,bed,ending) {
   record.ended=Date.now();
 }
 export function plantName(world,b) {
+  if (!b.study && b.region) return inspiration(b.region,b.i).title;
   return b.study?world.studies.find(s=>s.id===b.study).name:plants[b.i].name;
 }
-const paletteIndex=id=>typeof id==='string'?id.charCodeAt(0)+id.length:id;
+export function plantLabel(world,b) {
+  const name=plantName(world,b);
+  // Numeric studies are observations; non-regional string IDs are fibres or originals.
+  return !b.study || (typeof b.study==='string' && !isRegional(b.study)) ? fictionalName(name) : name;
+}
+const paletteIndex=id=>isWorld(id)||isOriginal(id)?Number(id.slice(5)):typeof id==='string'?id.charCodeAt(0)+id.length:id;
 export const sketchHue=id=>[279,339,213,20,164][paletteIndex(id)%5];
 export const washes=[
   ['#7952bc','#b78bf0',48], ['#b75e13','#f4b82e',48],
@@ -40,7 +48,7 @@ const shapes=[
 // Local observations have numeric study IDs; regional studies use string keys.
 export function petalRange(plant,world) {
   if (typeof plant.study==='number') return [6,10];
-  if (!regionalByKey.has(plant.study)) return [3,5];
+  if (!isRegional(plant.study)) return [3,5];
   // A cutting shares its parent's record. Spent petals still count toward the cap.
   const picked=plant.record ? (world?.petals||[]).reduce((n,p)=>
     p.record===plant.record ? n+(p.picked??2) : n,0) : 0;
@@ -50,12 +58,12 @@ export function petalRange(plant,world) {
 
 export function pressPetal(world,plant,save,{drying=pressTime,palette,yieldCount}={}) {
   if (plant.pressed) return false;
-  const specimen=plant.study?{study:plant.study}:{i:plant.i};
+  const specimen=plant.study?{study:plant.study}:{i:plant.i,region:plant.region};
   const [min,max]=petalRange(plant,world);
   const loose=yieldCount??(min+Math.floor(Math.random()*(max-min+1)));
   const previousPetals=world.petals, previousPressed=plant.pressed;
   const print={...specimen,record:plant.record,at:Date.now(),drying,note:'',palette,loose};
-  if (regionalByKey.has(plant.study)) print.picked=loose;
+  if (isRegional(plant.study)) print.picked=loose;
   (world.petals??=[]).push(print);
   plant.pressed=true;
   if (save()) return true;
@@ -93,7 +101,7 @@ export function herbarium(page,world,save) {
       card.innerHTML=`${petalArt(item,index)}<h3></h3><small>${left?`Drying · ${left} h away left`:'Pressed'} · ${date(item.at)} · ${item.loose||0} dye petals</small>
         <input maxlength="240" placeholder="A memory…" aria-label="Petal memory">`;
       const title=card.querySelector('h3');
-      title.textContent=plantName(world,item);
+      title.textContent=plantLabel(world,item);
       if (item.record) {
         const link=document.createElement('button');
         link.textContent=`#${item.record} · Generation ${world.lineage[item.record-1].generation}`;
@@ -101,7 +109,8 @@ export function herbarium(page,world,save) {
         title.after(link);
       }
       const note=card.querySelector('input');
-      note.value=item.note;note.oninput=()=>{item.note=note.value;save();};
+      const offset=world.petals.length-1-index;
+      note.value=item.note;note.oninput=()=>{world.petals[offset].note=note.value;save();};
       shelf.querySelector('.grid').append(card);
     }
     page.append(shelf);
@@ -117,7 +126,7 @@ export function herbarium(page,world,save) {
     const status=bed?.dead==='age'?'Natural death':bed?.dead==='drought'?'Drought':r.end||'Growing';
     line.innerHTML=`<h3></h3><small>Generation ${r.generation} · ${date(r.at)} · ${status}${r.ended?' '+date(r.ended):''}</small>
       <p>${age} garden days · Blooms ${r.blooms} · Cuttings ${r.cuts}</p>`;
-    line.querySelector('h3').textContent=`#${id} · ${plantName(world,r)}`;
+    line.querySelector('h3').textContent=`#${id} · ${plantLabel(world,r)}`;
     if (r.parent) {
       const parent=document.createElement('button');
       parent.textContent=`↑ Parent #${r.parent}`;

@@ -128,10 +128,30 @@ export const regional = [
 for (const item of regional) [item.lat,item.lon]=originalPlaces[item.key];
 regional.push(...studies);
 export const regionalByKey=new Map(regional.map(item=>[item.key,item]));
+// Only link unambiguous species; a shared drawing family isn't an identification.
+export const taxa={
+  rosette:'Sempervivum tectorum',lily:'Convallaria majalis',foxglove:'Digitalis purpurea',lotus:'Nelumbo nucifera',
+  marigold:'Tagetes erecta',hibiscus:'Hibiscus sabdariffa',camellia:'Camellia japonica',sunflower:'Helianthus annuus',
+  dogwood:'Cornus nuttallii',trillium:'Trillium grandiflorum',mayflower:'Epigaea repens',saguaro:'Carnegiea gigantea',
+  columbine:'Aquilegia coerulea',californiapoppy:'Eschscholzia californica',ceibo:'Erythrina crista-galli',
+  copihue:'Lapageria rosea',cantuta:'Cantua buxifolia',yellowelder:'Tecoma stans',prideofbarbados:'Caesalpinia pulcherrima',
+  plumblossom:'Prunus mume',wisteria:'Wisteria floribunda',mossphlox:'Phlox subulata',nemophila:'Nemophila menziesii',
+  rhododendron:'Rhododendron arboreum',sampaguita:'Jasminum sambac',goldenshower:'Cassia fistula',
+  goldenwattle:'Acacia pycnantha',waratah:'Telopea speciosissima',kangaroopaw:'Anigozanthos manglesii',
+  desertpea:'Swainsona formosa',pohutukawa:'Metrosideros excelsa',tagimoucia:'Medinilla waterhousei',
+  kingprotea:'Protea cynaroides',boucle:'Ruizia boutoniana',yellowtrumpet:'Costus spectabilis',flamelily:'Gloriosa superba',
+  argan:'Argania spinosa',cedar:'Cedrus libani',arfaj:'Rhanterium epapposum',cyclamen:'Cyclamen cyprium',
+  anemone:'Anemone coronaria',cornflower:'Centaurea cyanus',rue:'Ruta graveolens',carnation:'Dianthus caryophyllus'
+};
+export const traditions=new Map(Object.entries(taxa).map(([key,name])=>[name.toLowerCase(),regionalByKey.get(key)]));
 const names=new Map(regional.map(item=>[item.name.toLowerCase(),item.form||item.key]));
+for (const [name,item] of traditions) names.set(name,item.form||item.key);
 
 // Keep only a coarse area in this document, never the GPS fix or a journey log.
 let area;
+export const regionalArea=()=>area && {...area};
+export const isWorld=id=>typeof id==='string' && id.startsWith('gbif:');
+export const isRegional=id=>regionalByKey.has(id) || isWorld(id);
 export function setRegionalArea({latitude,longitude,accuracy}) {
   if (![latitude,longitude,accuracy].every(Number.isFinite) || Math.abs(latitude)>90 ||
       Math.abs(longitude)>180 || accuracy<0 || accuracy>50000) return false;
@@ -171,6 +191,8 @@ export function regionalNote(item) {
   const place=document.createElement('strong'), link=document.createElement('a');
   place.textContent=`${item.name} · ${item.place}`;
   link.href=item.url;link.rel='noreferrer';link.target='_blank';link.textContent=`${item.source} ↗`;
-  note.append(place,document.createElement('br'),item.note,' ',link);
+  const anchor=document.createElement('small');
+  anchor.textContent=`Cultural reference point · ≈ ${item.lat.toFixed(2)}, ${item.lon.toFixed(2)} · not a sighting`;
+  note.append(place,document.createElement('br'),item.note,' ',link,document.createElement('br'),anchor);
   return note;
 }

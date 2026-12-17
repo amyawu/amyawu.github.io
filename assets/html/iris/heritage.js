@@ -93,6 +93,16 @@ const botany = [
   ['Ground cherries', 'Physalis', 'The calyx expands into a papery husk around the fruit.', 'physalis'],
 ];
 
+// Fictional watercolour and repeat motifs, keyed only by unlocked story IDs.
+const patterns=new Map([
+  ['kew',['#854631','#d58b39','M0 28Q16 31 32 10Q48 31 64 28']],
+  ['carolinas',['#303946','#9ba8b6','M-16 48L16 0M16 48L48 0M48 48L80 0']],
+  ['kanagawa',['#274985','#6ab3cb','M0 28C22 28 22 3 41 10Q57 17 41 22Q36 15 32 22Q45 34 64 28']],
+  ['agra',['#967564','#ead6b3','M0 40Q0 20 32 5Q64 20 64 40M32 5V0']],
+  ['sydney',['#50787d','#abd7ce','M0 40Q2 11 48 6Q24 22 32 40Q40 13 64 12']]
+]);
+export const folklorePattern=key=>patterns.get(key);
+
 export function heritage(lat, lon) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return 'general';
   for (const [key, region] of regions) {

@@ -20,9 +20,34 @@ a:hover .glyph,button:hover .glyph,a:focus-visible .glyph {transform:translateY(
 .bed .plot-art {width:100%;height:auto;max-height:180px;stroke-width:1.1}
 .bed:hover .plant-plus,.bed:focus-visible .plant-plus {transform:translateY(-5px)}
 .stock small {margin-left:auto}
+dialog h2,dialog i {overflow-wrap:anywhere}
 dialog details:has(.regional-note) {margin:16px 0;text-align:left}
 dialog details select {display:block;max-width:100%;width:100%;padding:8px;font:inherit}
 .regional-note {font-size:16px;line-height:1.45}
+[data-collections][hidden] {display:none}
+.collection-filter {gap:5px}
+@media (max-width:385px) {
+  .collection-filter {display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+  .collection-filter button {grid-column:span 2}
+  .collection-filter button:nth-child(n+4) {grid-column:span 3}
+}
+.collection-empty {text-align:center;padding:22px 0}
+.collection-empty .glyph {display:block;margin:0 auto 12px;width:54px;height:54px}
+.collection-empty[hidden] {display:none}
+.collection-filter button {padding:6px 7px;min-width:44px;font-size:16px}
+.species-study .anatomy-plate {display:block;width:196px;margin:6px auto}
+.collection-filter button[aria-pressed=true] {background:var(--ink);color:var(--paper)}
+.species-study dl {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px 14px}
+.species-study dt {font-style:italic}
+.species-study dd {margin:0}
+.world-shelf,.species-study {text-align:left;overflow-wrap:anywhere;min-width:0;margin:12px 0;font-size:16px;line-height:1.45}
+.world-shelf summary,.species-study summary {cursor:pointer;padding:8px 0}
+.world-shelf input {display:block;box-sizing:border-box;width:100%;min-width:0;padding:9px;font:inherit;color:inherit;background:transparent;border:1px solid;border-radius:5px}
+.world-shelf .row label {flex:1 1 110px;min-width:0}
+.world-shelf .row {flex-wrap:wrap;margin:8px 0}
+.world-shelf [data-results]>details {border-top:1px solid #8886;padding:4px 0}
+.world-shelf [data-results]>details>summary {font-style:italic}
+.world-shelf small,.species-study small {font-size:14px}
 .gene-sheet {margin:16px 0;text-align:left}
 .gene-sheet summary {cursor:pointer;padding:10px 0}
 .gene-sheet .gene-paper {position:relative;border:1px solid;border-radius:8px;padding:20px 14px 12px;margin-top:10px}
@@ -146,7 +171,7 @@ body[data-screen=home] {
 .iris-walk.panel {border:0}
 .iris-walk .mode-bar {justify-content:center}
 .iris-walk [role=status] {text-align:center;margin-bottom:5px}
-.iris-walk .street-window .blips span:hover {background:black;color:white}
+.iris-walk .street-window .blips button:hover {background:black;color:white}
 .iris-walk .street-window .credits {z-index:2}
 .iris-walk [data-auto] {text-align:center;margin:8px 0}
 .iris-walk [data-awake] {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 10px;font-size:14px;text-align:center}
@@ -226,8 +251,7 @@ body[data-screen=home] {
 dialog [data-record] {border:0;padding:0}
 dialog [data-record] figure {margin:10px auto}
 .iris-walk [data-auto] label {display:inline-block;padding:5px 10px;cursor:pointer}
-.iris-walk [data-auto] label:has([data-only]) {border:1px solid;border-radius:18px}
-.iris-walk [data-auto] label:has([data-only]:checked) {background:var(--ink);color:white}
+
 .iris-walk .flora-preview {display:flex;align-items:center;gap:12px;width:100%;padding:5px 10px;text-align:left;overflow-wrap:anywhere}
 .flora-preview img {width:64px;height:60px;object-fit:contain;flex:none}
 .flora-preview small:not(.flora-range) {font-size:11px;color:var(--gray)}

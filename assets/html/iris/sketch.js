@@ -1,12 +1,16 @@
-import {plants, sketchKey} from './plants.js';
+import {plants, sketchKey, fictionalName} from './plants.js';
 
-import {state as world, save, plantStudy, studySeeds, readDraft, unreadable} from './save.js';
+import {state as world, save, plantStudy, plantOriginal, studySeeds, readDraft, unreadable} from './save.js';
+import {moonSeed,isOriginal} from './moon.js';
 
 const params=new URLSearchParams(location.search);
-const study=world.studies?.find(item=>item.id===Number(params.get('flora')));
+const free=params.has('free');
+const original=!free && isOriginal(params.get('original')) && world.studies?.find(item=>item.id===params.get('original'));
+const study=!free && !original && world.studies?.find(item=>item.id===Number(params.get('flora')));
+if (!free && ((params.has('original') && !original) || (params.has('flora') && !study))) location.replace('./#journal');
 const requested = Number(params.get('id'));
 const id = Number.isInteger(requested) && plants[requested] ? requested : 0;
-const plant = study || plants[id];
+const plant = free?{name:'Free drawing'}:original || study || plants[id];
 const paper = document.querySelector('canvas');
 const view = paper.getContext('2d');
 const ink = document.createElement('canvas');
@@ -17,13 +21,16 @@ pen.lineCap = pen.lineJoin = 'round';
 const byId = id => document.getElementById(id);
 const bonus = byId('bonus'), guide = byId('guide'), message = byId('message');
 const key = sketchKey(id);
-const flower = study ? null : new Path2D(plant.path);
-byId('plate').textContent = study?'LOCAL FLORA':`SKETCHBOOK / 0${id+1}`;
+const flower = plant.path ? new Path2D(plant.path) : null;
+byId('plate').textContent = study?'LOCAL FLORA':fictionalName(`FICTIONAL / 0${id+1}`);
 byId('species').textContent = plant.name;
 const intro=byId('intro');
 document.title = `${plant.name} · IRIS`;
 byId('save').download = `${plant.name}.png`;
-const state = study || {strokes: [], rewards: false, guide: false, stamp: false};
+const blank=()=>({name:'',latin:'',strokes:[],thumbnail:''});
+const studyInk=()=>({strokes:study.strokes,thumbnail:study.thumbnail||'',guide:!!study.guide});
+const sheet=()=>({strokes:[],thumbnail:'',stamp:false,rewards:false,guide:false});
+const state=structuredClone(free ? world.moonDraft || blank() : original || (study ? studyInk() : sheet()));
 const plantButton=byId('plant');
 const credit=byId('credit');
 function creditLink(label,href) {
@@ -50,7 +57,91 @@ function photoReference({attribution,source,url,license}) {
   creditLink('License ↗',`https://creativecommons.org/${path}/`);
 }
 let damagedDraft=false;
-if (study) {
+// Keep in-flight ink separate from the world: background saves must never
+// serialize half a stroke, or replace an edit from another open sketchbook.
+let baseline, savedSheet, dirty=false, conflict=false;
+function readSheet() {
+  savedSheet=localStorage.getItem(key);
+  return readDraft(JSON.parse(savedSheet)) || sheet();
+}
+function receiveDraft(force=false) {
+  let latest;
+  try {latest=free ? world.moonDraft || blank() : study ? studyInk() : readSheet();}
+  catch {damagedDraft=true;warn();return;}
+  const next=JSON.stringify(latest);
+  if (force || next!==baseline) {
+    if (!force && (pointer!==null || dirty)) {
+      conflict=true;
+    } else {
+      Object.assign(state,structuredClone(latest));
+      baseline=next;dirty=conflict=false;
+      if (free) for (const field of ['name','latin']) byId('moon-'+field).value=state[field];
+      guide.checked=!guide.disabled && !!state.guide;
+      bonus.checked=!!state.rewards;
+      undone.length=0;replay();
+    }
+  }
+  settings();
+}
+function saveDraft() {
+  dirty=true;
+  if (conflict || pointer!==null) {settings();return;}
+  if (unreadable || damagedDraft) return;
+  const next=JSON.stringify(state);
+  let saved=false;
+  if (free) {
+    const previous=world.moonDraft;
+    world.moonDraft=structuredClone(state);
+    saved=save();
+    if (!saved) {
+      if (previous) world.moonDraft=previous;else delete world.moonDraft;
+    }
+  } else if (study) {
+    if (!world.studies?.includes(study)) {settings();return;}
+    const previous=studyInk();
+    Object.assign(study,structuredClone(state));
+    saved=save();
+    if (!saved) Object.assign(study,previous);
+  } else {
+    try {
+      if (localStorage.getItem(key)!==savedSheet) {receiveDraft();return;}
+      localStorage.setItem(key,next);
+      savedSheet=next;saved=true;
+      byId('storage').textContent='';
+    } catch {warn();}
+  }
+  if (saved) {baseline=next;dirty=false;}
+  settings();
+}
+if (free || original) {
+  byId('plate').textContent=fictionalName('MOON GARDEN');
+  byId('sketch-options').hidden=guide.disabled=true;
+  if (original) {
+    intro.textContent=original.latin || 'An original fictional plant.';
+    for (const id of ['pencil','eraser','undo','redo','controls']) byId(id).hidden=true;
+    paper.tabIndex=-1;paper.style.cursor='default';paper.style.touchAction='auto';
+    message.textContent='Original ink · preserved in your journal';
+  } else {
+    intro.textContent='Invent a ✦ plant. Draw anytime, then spend one moon seed to grow it. A new seed arrives each full moon; unused seeds don’t stack.';
+    byId('moon-fields').hidden=byId('moon-date').hidden=plantButton.hidden=false;
+    for (const field of ['name','latin']) {
+      const input=byId('moon-'+field);
+      input.value=state[field];
+      input.oninput=()=>{state[field]=input.value;saveDraft();};
+    }
+
+    plantButton.onclick=()=>{
+      if (conflict || pointer!==null) return;
+      if (!world.beds.includes(null)) {location.href='./#garden';return;}
+      if (!state.thumbnail || !state.name.trim() || !moonSeed(world).available) return;
+      if (!confirm(`Grow ✦ ${state.name.trim()}? This uses one moon seed and preserves the original drawing in your journal.`)) return;
+      if (plantOriginal(state)) {dirty=false;plantButton.disabled=true;location.href='./#garden';}
+      else {settings();message.textContent='Could not plant. Your moon seed was not spent.';}
+    };
+    document.addEventListener('visibilitychange',()=>{if (!document.hidden) settings();});
+
+  }
+} else if (study) {
   if (study.photo) photoReference(study.photo);
   else {
     intro.textContent='Sketch this plant freehand. Add ink to plant your sketch in the garden.';
@@ -63,15 +154,29 @@ if (study) {
   plantButton.hidden=false;
   plantButton.onclick=()=>{
     if (!world.beds.includes(null)) {location.href='./#garden';return;}
-    if (plantStudy(study)) location.href='./#garden';
+    if (!conflict && !dirty && pointer===null && plantStudy(study)) location.href='./#garden';
   };
 } else {
   intro.textContent=`Draw freely or trace the specimen. ${plant.clue}`;
-  try { Object.assign(state, readDraft(JSON.parse(localStorage.getItem(key)))); }
+  try { Object.assign(state,readSheet()); }
   catch {
     damagedDraft=true;
     byId('storage').textContent='Cannot read this draft. Saving paused. Download new ink as PNG and export a recovery copy in Settings.';
   }
+}
+baseline=JSON.stringify(state);
+if (!original) {
+  byId('latest').onclick=()=>{
+    if (pointer===null && confirm('Discard this tab’s unsaved edits and load the other draft?')) receiveDraft(true);
+  };
+  byId('replace').onclick=()=>{
+    if (pointer===null && confirm('Replace the other tab’s saved draft with this one?')) {conflict=false;saveDraft();}
+  };
+  if (free || study) window.addEventListener('garden-return',()=>receiveDraft());
+  else window.addEventListener('storage',event=>{if (event.key===key) receiveDraft();});
+  window.addEventListener('beforeunload',event=>{
+    if (dirty || conflict) {event.preventDefault();event.returnValue='';}
+  });
 }
 function warn() { byId('storage').textContent = 'Draft not saved. Download a PNG before leaving.'; }
 const preview = document.createElement('canvas');
@@ -82,18 +187,9 @@ function persist() {
   ctx.clearRect(0, 0, preview.width, preview.height);
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(ink, 0, 0, preview.width, preview.height);
-  const visible=state.strokes.length && (!study || ctx.getImageData(0,0,preview.width,preview.height).data.some((v,i)=>i%4===3 && v));
+  const visible=state.strokes.length && ((!study && !free) || ctx.getImageData(0,0,preview.width,preview.height).data.some((v,i)=>i%4===3 && v));
   state.thumbnail = visible ? preview.toDataURL() : '';
-  if (study) {
-    settings();
-    save();
-    return;
-  }
-  if (unreadable || damagedDraft) return;
-  try {
-    localStorage.setItem(key, JSON.stringify(state));
-    byId('storage').textContent = '';
-  } catch { warn(); }
+  saveDraft();
 }
 const cursor = [490, 350];
 let showCursor = false;
@@ -148,6 +244,7 @@ function tool(value) {
 byId('eraser').onclick = () => tool(true);
 byId('pencil').onclick = () => tool(false);
 function draw(source, position) {
+  if (original) return;
   if (pointer === null) {
     pointer = source;
     undone.length = 0;
@@ -173,7 +270,7 @@ function position(event) {
           (event.clientY-box.top)*ink.height/box.height];
 }
 paper.onpointerdown = event => {
-  if (pointer !== null || event.button !== 0) return;
+  if (original || pointer !== null || event.button !== 0) return;
   paper.setPointerCapture(event.pointerId);
   showCursor = false;
   draw(event.pointerId, position(event));
@@ -183,7 +280,7 @@ paper.onpointermove = event => {
 };
 paper.onlostpointercapture = event => finish(event.pointerId);
 function transfer(from, to) {
-  if (pointer !== null || !from.length) return;
+  if (original || pointer !== null || !from.length) return;
   to.push(from.pop());
   replay();
   persist();
@@ -245,7 +342,7 @@ function frame(time) {
   else if (buttons[7]) draw('pad', cursor);
   else display();
 }
-requestAnimationFrame(frame);
+if (!original) requestAnimationFrame(frame);
 byId('save').onclick = event => {
   const output = ink.cloneNode();
   const ctx = output.getContext('2d');
@@ -300,11 +397,28 @@ function coverage(source, target) {
   }
   return [...source].filter(p => near.has(p)).length / (source.size || 1);
 }
+let moonTimer;
 function settings() {
+  if (original) return;
+  byId('conflict').hidden=!conflict;
+  if (free) {
+    const seed=moonSeed(world),full=!world.beds.includes(null);
+    byId('moon-date').textContent=seed.label;
+    plantButton.disabled=conflict || (!full && (!seed.available || !state.thumbnail || !state.name.trim() || unreadable));
+    plantButton.textContent=full?'View garden':'Plant · 1 moon seed';
+    message.textContent=conflict?'Resolve the two drafts above before planting.':full?'Free a plot before planting.':!seed.available?'Keep drawing for the next full moon.':
+      !state.thumbnail?'Draw your plant on the paper.':!state.name.trim()?'Give your plant a name.':'Your drawing will stay in the journal.';
+    clearTimeout(moonTimer);
+    moonTimer=setTimeout(settings,Math.min(2147483647,seed.next-Date.now()+100));
+    return;
+  }
   if (study) {
     const full=!world.beds.includes(null);
     const seeds=studySeeds(study);
-    plantButton.disabled=!full && (!study.thumbnail || !seeds);
+    if (!world.studies?.includes(study)) {
+      plantButton.disabled=true;message.textContent='Study removed in another tab. Save a PNG before leaving.';return;
+    }
+    plantButton.disabled=conflict || dirty || (!full && (!study.thumbnail || !seeds));
     plantButton.textContent=full?'View garden':'Plant in garden';
     message.textContent=!seeds?'No seeds left. Return to this marker after it regrows in 3–24 hours.':full?'Garden full · free a plot to plant this sketch.':`Seeds: ${seeds} · Planting uses one seed.`;
     return;

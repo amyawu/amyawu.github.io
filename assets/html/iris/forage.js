@@ -1,4 +1,5 @@
 import {hour} from './growth.js';
+import {fictionalName} from './plants.js';
 import {fibres} from './studio.js';
 
 export const resting=(world,id)=>(world.regrow?.[id]||0)>Date.now();
@@ -30,7 +31,7 @@ export function gather(world,id,save) {
     item.seeds++;
     world.fibreMisses=0;
   } else if (firstFibre) world.fibreMisses=attempts+1;
-  if (save()) return {bonus:item?` · +1 ${item.name} fibre seed`:''};
+  if (save()) return {bonus:item?` · +1 ${fictionalName(item.name)} fibre seed`:''};
   if (item) item.seeds--;
   if (created) world.studies.pop();
   world.fibreMisses=attempts;

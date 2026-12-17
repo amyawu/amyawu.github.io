@@ -41,6 +41,13 @@ function validFinish(key,p) {
     (p.sheets===undefined || p.sheets===sheets(areaSize(key))) &&
     (p.gift===undefined || (p.gift===true && sharedParts.some(part=>key===finishKey('office',part))));
 }
+// Older failed grinds could leave a selection pointing past the restored inventory.
+export function normalizeStudio(s) {
+  if (Array.isArray(s?.paints) && s.selected!=null && (!count(s.selected) || s.selected>=s.paints.length)) {
+    delete s.selected;
+  }
+  return s;
+}
 export function validStudio(s) {
   return s===undefined || !!(s && count(s.cost) && s.cost>=5 && s.cost<=10 &&
     record(s.stock) && Object.entries(s.stock).every(([id,n])=>fibreFor(id) && count(n)) &&
