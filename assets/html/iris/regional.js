@@ -1,3 +1,6 @@
+import {originalPlaces,studies} from './cultural-studies.js';
+import {metres} from './flora.js';
+
 // A place describes the cited tradition, not a native range or a GPS sighting.
 export const regional = [
   {
@@ -122,8 +125,26 @@ export const regional = [
   }
 ];
 
+for (const item of regional) [item.lat,item.lon]=originalPlaces[item.key];
+regional.push(...studies);
 export const regionalByKey=new Map(regional.map(item=>[item.key,item]));
-const names=new Map(regional.map(item=>[item.name.toLowerCase(),item.key]));
+const names=new Map(regional.map(item=>[item.name.toLowerCase(),item.form||item.key]));
+
+// Keep only a coarse area in this document, never the GPS fix or a journey log.
+let area;
+export function setRegionalArea({latitude,longitude,accuracy}) {
+  if (![latitude,longitude,accuracy].every(Number.isFinite) || Math.abs(latitude)>90 ||
+      Math.abs(longitude)>180 || accuracy<0 || accuracy>50000) return false;
+  area={lat:Math.round(latitude*10)/10,lon:Math.round(longitude*10)/10};
+  return true;
+}
+export function regionalGroups() {
+  const alphabetical=(a,b)=>a.name.localeCompare(b.name);
+  if (!area) return [['All traditions',[...regional].sort(alphabetical)]];
+  const ordered=regional.map(item=>({item,d:metres(area,item)}))
+    .sort((a,b)=>a.d-b.d).map(row=>row.item);
+  return [['Closest traditions',ordered.slice(0,6)],['Around the world',ordered.slice(6).sort(alphabetical)]];
+}
 const genera={
   rose:'rosa', cherry:'cerasus', lily:'convallaria', dandelion:'taraxacum', foxglove:'digitalis',
   orchid:'orchis dactylorhiza phalaenopsis cymbidium dendrobium cattleya vanda ophrys cypripedium platanthera epidendrum',
@@ -141,7 +162,7 @@ export function growthForm(name) {
   if (/^prunus (?:× ?)?(?:serrulata|avium|cerasus|yedoensis|subhirtella|sargentii|speciosa|pendula|campanulata|virginiana|serotina)\b/.test(text)) return 'cherry';
   if (text==='succulent') return 'rosette';
   const genus=text.split(/\s+/)[0];
-  return names.get(text) || names.get(genus) || (regionalByKey.has(genus)?genus:'flower');
+  return names.get(text) || names.get(genus) || regionalByKey.get(genus)?.form || (regionalByKey.has(genus)?genus:'flower');
 }
 
 export function regionalNote(item) {
