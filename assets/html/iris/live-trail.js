@@ -41,6 +41,16 @@ export function liveTrail(root, api, show) {
     api.find(item);
   }
 
+  function placement(item,resolution) {
+    const east=wrap(item.lon-point.lon)*Math.cos(point.lat*rad)*metresPerDegree;
+    const south=(point.lat-item.lat)*metresPerDegree;
+    const w=frame.clientWidth, h=frame.clientHeight;
+    const x=w/2+east/resolution, y=h/2+south/resolution;
+    if (x<22 || y<22 || x>w-22 || y>h-22 || (x<195 && y<80) ||
+        (y>h-145 && (x<130 || x>w-130))) return null;
+    return {east,south,x,y};
+  }
+
   function draw() {
     if (!point || !scale) return;
     if (api.localOnly()) {
@@ -51,25 +61,24 @@ export function liveTrail(root, api, show) {
       inspect.disabled=!api.guide.rows.length;
       return;
     }
-    const visible = new Set();
+    const visible = new Set(), placed=[];
     closest = null;
     for (const item of api.spots(point)) {
       const {id}=item;
       const d=metres(point,item);
       if (!closest && d<=100) closest=item;
-      const east=wrap(item.lon-point.lon)*Math.cos(point.lat*rad)*metresPerDegree;
-      const south=(point.lat-item.lat)*metresPerDegree;
-      const x=frame.clientWidth/2+east/scale, y=frame.clientHeight/2+south/scale;
-      if (x<22 || y<22 || x>frame.clientWidth-22 || y>frame.clientHeight-22 ||
-          (scale>3 && d>100) || (x<195 && y<80) ||
-          (y>frame.clientHeight-145 && (x<130 || x>frame.clientWidth-130))) continue;
+      const position=placement(item,scale);
+      // Spots are nearest first. Thin overlapping targets, not distant discoveries.
+      if (!position || placed.some(p=>Math.hypot(p.x-position.x,p.y-position.y)<44)) continue;
+      placed.push(position);
+      const {east,south}=position;
       visible.add(id);
       let el = markers.get(id);
       if (!el) {
         el = document.createElement('button');
         el.type='button';
         el.textContent='✦';
-        el.setAttribute('aria-label','Fictional seed');
+        el.setAttribute('aria-label','✦ Fictional folklore plant');
         el.onclick = e => {
           e.stopPropagation();
           if (metres(point,item)<=100) inspectStar(item);
@@ -125,6 +134,13 @@ export function liveTrail(root, api, show) {
 
       root.querySelector('.stick').hidden=!manual;
       api.controls(driver,manual?root.querySelector('.stick'):null);
+    },
+    initialZoom(level,resolution) {
+      const spots=api.spots(point);
+      if (!spots.length) return level;
+      // Fit one folklore spot on entry without moving the player or overriding manual zoom.
+      while (level>10 && !spots.some(item=>placement(item,resolution/2**level))) level--;
+      return level;
     },
     render(metresPerPixel) {scale=metresPerPixel;draw();},
     clear() {
