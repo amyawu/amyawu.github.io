@@ -1,23 +1,29 @@
 import {plants, sketchKey} from './plants.js';
 import {gardenClock,bloom} from './growth.js';
-import {register} from './herbarium.js';
+import {register,petalRange} from './herbarium.js';
+import {validStudio,fibreFor,tintSite} from './studio.js';
 import {regionalByKey} from './regional.js';
 
 export const vaseCapacity=10;
-const key = 'irisexplorer.world.v1';
+import {gardenId,gardenKey,gardenName} from './profile.js';
+const key = gardenKey('world');
 const slots = plants.map((_, i) => sketchKey(i));
 const fresh = () => ({version:1, seed:crypto.getRandomValues(new Uint32Array(1))[0], south:false,
-  entries:{}, beds:Array(6).fill(null), day:'', claimed:[], position:null});
+  entries:{}, regionalSeeds:3, beds:Array(6).fill(null), day:'', claimed:[], position:null});
 const count = n => Number.isSafeInteger(n) && n >= 0;
 const species = n => count(n) && n < plants.length;
 const png = value => typeof value==='string' && /^data:image\/png;base64,[a-z0-9+/=]+$/i.test(value);
 function validStudy(item) {
+  if (item?.seeds!==undefined && !count(item.seeds)) return false;
+  const fibre=fibreFor(item?.id);
+  if (fibre) return item.name===fibre.name && count(item.seeds);
   if (regionalByKey.has(item?.id)) return item.name===regionalByKey.get(item.id).name;
   const photo=item?.photo;
   return count(item?.id) && item.id>0 && typeof item.name==='string' &&
+    (photo===null ? typeof item.credit==='string' :
     count(photo?.source) && photo.source>0 && typeof photo.attribution==='string' &&
     ['cc0','cc-by','cc-by-sa','cc-by-nc'].includes(photo.license) &&
-    /^https:\/\/(?:static\.inaturalist\.org|inaturalist-open-data\.s3\.amazonaws\.com)\/photos\/\d+\/medium\.(jpg|jpeg|png|webp)$/i.test(photo.url) &&
+    /^https:\/\/(?:static\.inaturalist\.org|inaturalist-open-data\.s3\.amazonaws\.com)\/photos\/\d+\/medium\.(jpg|jpeg|png|webp)$/i.test(photo.url)) &&
     (!item.thumbnail || png(item.thumbnail)) && Array.isArray(item.strokes) &&
     item.strokes.every(s=>Array.isArray(s.points) && s.points.every(p=>Array.isArray(p) && p.length===2 && p.every(Number.isFinite)));
 }
@@ -35,7 +41,8 @@ function validHistory(s) {
     (s.studies||[]).every(item=>parents(item.parents,{study:item.id})) &&
     (s.cottage?.vases||[]).every(v=>!v || v.every(b=>linked(b) && count(b.drying??0) && count(b.freshWater??0) &&
       [undefined,true,false].includes(b.pressed) && [undefined,true,false].includes(b.refreshed))) &&
-    (s.petals===undefined || (Array.isArray(s.petals) && s.petals.every(p=>source(p) && linked(p) && count(p.at) && count(p.drying) && typeof p.note==='string' &&
+    (s.petals===undefined || (Array.isArray(s.petals) && s.petals.every(p=>source(p) && linked(p) && count(p.at) && count(p.drying) && count(p.loose??0) && (p.loose??0)<=(p.picked??Math.max(5,petalRange(p)[1])) &&
+              (p.picked===undefined || (regionalByKey.has(p.study) && count(p.picked) && p.picked<=2)) && typeof p.note==='string' &&
           (p.palette===undefined || (Array.isArray(p.palette) && p.palette.length===3 && p.palette.every(c=>typeof c==='string' && /^#[0-9a-f]{6}$/i.test(c)))))));
 }
 function validFlower(s,b) {
@@ -44,14 +51,16 @@ function validFlower(s,b) {
 }
 function validate(s) {
   const valid = s.version === 1 && (s.tester===undefined || typeof s.tester==='boolean') && count(s.seed) && typeof s.south === 'boolean' &&
-    typeof s.day === 'string' && Array.isArray(s.claimed) && s.claimed.every(id => /^[wi][a-z0-9]+$/.test(id)) &&
+    typeof s.day === 'string' && (s.lastMonday===undefined || (typeof s.lastMonday==='string' && /^\d{4}-\d{2}-\d{2}$/.test(s.lastMonday))) && Array.isArray(s.claimed) && s.claimed.every(id => /^[wi][a-z0-9]+$/.test(id)) &&
     (!s.position || [s.position.x,s.position.y].every(Number.isFinite)) &&
     (s.studies===undefined || (Array.isArray(s.studies) && s.studies.every(validStudy))) &&
     Array.isArray(s.beds) && s.beds.length === 6 && s.beds.every(b => b === null ||
       count(b.at) && (b.variant===undefined || count(b.variant)) && validFlower(s,b) && (b.study || typeof b.harvest==='string') &&
       (b.growth===undefined || (count(b.growth) && b.growth<=bloom)) && count(b.water??0) &&
+      (b.wateredOn===undefined || (typeof b.wateredOn==='string' && /^\d{4}-\d{2}-\d{2}$/.test(b.wateredOn))) &&
       count(b.age??0) && count(b.dry??0) && [undefined,'drought','age'].includes(b.dead)) &&
-    count(s.drops??0) && (s.drops??0)<=9 && count(s.rain??0) &&
+    validStudio(s.studio) && (s.regrow===undefined || (s.regrow && typeof s.regrow==='object' && !Array.isArray(s.regrow) && Object.entries(s.regrow).every(([id,t])=>/^[wil][a-z0-9]+$/.test(id) && count(t)))) &&
+    count(s.fibreMisses??0) && (s.fibreMisses??0)<=2 && count(s.regionalSeeds??0) && count(s.drops??0) && (s.drops??0)<=9 && count(s.rain??0) &&
     (s.cottage===undefined || (['modern','country'].includes(s.cottage.style) &&
       ['living','office'].includes(s.cottage.room) && Array.isArray(s.cottage.vases) && s.cottage.vases.length===4 &&
       s.cottage.vases.every(v=>v===null || (Array.isArray(v) && v.length>=1 && v.length<=vaseCapacity && v.every(b=>validFlower(s,b) && count(b.cutAge??0) &&
@@ -66,76 +75,152 @@ function validate(s) {
   if (!valid || !validReferences || !validRegions || !validHistory(s)) throw Error('Invalid garden data');
   return s;
 }
-function warn() {
-  document.querySelector('#warning, #storage').textContent = 'Could not save locally. Check browser storage before leaving.';
+export let unreadable=false;
+const warning=()=>document.querySelector('#warning, #storage');
+function warn(message) {
+  warning().textContent=message;
+}
+const fullMessage='Changes not saved. Export a backup in Settings before closing this tab. Check available browser storage.';
+const largeMessage='Large local save. Export a backup in Settings soon; browser storage is limited.';
+// Local storage quotas vary by browser and origin. Report an estimate, not free space.
+export function storageInfo() {
+  if (unreadable) return `${gardenName} save could not be read. Automatic writes are paused.`;
+  try {
+    const bytes=[key,...slots].reduce((n,k)=>n+2*(localStorage.getItem(k)?.length||0),0);
+    const last=Number(localStorage.getItem(gardenKey('export')));
+    return `${gardenName} · about ${(bytes/1024).toFixed(1)} KiB stored · ${last?'Last export requested '+new Date(last).toLocaleDateString():'No backup exported here yet'}`;
+  } catch {return 'Browser storage is unavailable.';}
 }
 function load() {
-  try {const raw = localStorage.getItem(key); return raw ? validate(JSON.parse(raw)) : fresh();}
-  catch {warn(); return fresh();}
+  try {
+    const raw=localStorage.getItem(key);
+    const world=raw===null?fresh():validate(JSON.parse(raw));
+    // All pre-sandbox saves belong to Play, even if virtual controls were enabled.
+    world.tester=gardenId==='tester';
+    unreadable=false;
+    return world;
+  } catch {
+    unreadable=true;
+    warn('Cannot read this garden. Saving paused to protect it. Open Settings to export a recovery copy or restore a backup.');
+    return {...fresh(),tester:gardenId==='tester'};
+  }
 }
 export const state = load();
+tintSite(state);
 for (const bed of state.beds) if (bed) register(state,bed);
 window.addEventListener('storage',event=>{
   if (event.key!==key || !event.newValue) return;
   const latest=load();
+  if (unreadable) return;
   // Preserve the open sketch's object reference when a different tab saves.
   for (const [i,item] of (latest.studies||[]).entries()) {
     const existing=state.studies?.find(old=>old.id===item.id);
     if (existing) latest.studies[i]=Object.assign(existing,item);
   }
+  for (const field of Object.keys(state)) if (!Object.hasOwn(latest,field)) delete state[field];
   Object.assign(state,latest);
+  tintSite(state);
   window.dispatchEvent(new Event('garden-return'));
 });
 gardenClock(state,save);
 // History navigation can revive a snapshot from before the sketchbook saved.
 window.addEventListener('pageshow',event=>{if (event.persisted) location.reload();});
 export function save() {
-  try {localStorage.setItem(key, JSON.stringify(state));return true;}
-  catch {warn();return false;}
+  if (unreadable) return false;
+  try {
+    const raw=JSON.stringify(state);
+    localStorage.setItem(key,raw);
+    if (raw.length>=2*1024*1024) warn(largeMessage);
+    else if ([largeMessage,fullMessage].includes(warning().textContent)) warn('');
+    return true;
+  } catch {warn(fullMessage);return false;}
 }
-export function plantStudy(item,index=state.beds.indexOf(null),makeThumbnail) {
-  if (state.beds[index]!==null) return false;
-  const variant=crypto.getRandomValues(new Uint32Array(1))[0];
-  const thumbnail=makeThumbnail?makeThumbnail(item,variant):item.thumbnail;
-  if (!thumbnail) return false;
-  state.beds[index]={study:item.id,thumbnail,variant,at:Date.now(),growth:0};
-  const parent=item.parents?.shift();
-  register(state,state.beds[index],parent);
+// Older sketches had no inventory; honor saved cuttings and one unused first sketch.
+export function studySeeds(item) {
+  if (item.seeds!==undefined) return item.seeds;
+  if (item.parents?.length) return item.parents.length;
+  return Number(!regionalByKey.has(item.id) && !state.lineage?.some(r=>r.study===item.id));
+}
+function sow(source,index,bed,regional=false) {
+  const parent=source.parents?.shift();
+  if (regional) state.regionalSeeds--; else source.seeds--;
+  state.beds[index]=bed;
+  register(state,bed,parent);
   if (save()) return true;
-  if (parent) item.parents.unshift(parent);
+  if (regional) state.regionalSeeds++; else source.seeds++;
+  if (parent) source.parents.unshift(parent);
   state.lineage.pop();
   state.beds[index]=null;
   return false;
 }
+export function plantSeed(i,index) {
+  const entry=state.entries[i];
+  if (!entry?.seeds || state.beds[index]!==null) return false;
+  return sow(entry,index,{i,at:Date.now(),harvest:'',growth:0});
+}
+export function plantStudy(item,index=state.beds.indexOf(null),makeThumbnail) {
+  if (state.beds[index]!==null || !state.studies?.includes(item)) return false;
+  item.seeds=studySeeds(item);
+  const regional=regionalByKey.has(item.id) && !item.seeds;
+  if (!item.seeds && !(regional && state.regionalSeeds)) return false;
+  const variant=crypto.getRandomValues(new Uint32Array(1))[0];
+  const thumbnail=makeThumbnail?makeThumbnail(item,variant):item.thumbnail;
+  if (!thumbnail) return false;
+  return sow(item,index,{study:item.id,thumbnail,variant,at:Date.now(),growth:0},regional);
+}
+export function readDraft(d) {
+  if (d===null) return null;
+  const strokes=d.strokes.map(({points,erase})=>{
+    if (!Array.isArray(points) || !points.length || !points.every(p=>Array.isArray(p) && p.length===2 && p.every(Number.isFinite))) throw Error('Invalid stroke');
+    return {points,erase:!!erase};
+  });
+  return {strokes,thumbnail:png(d.thumbnail)?d.thumbnail:'',stamp:!!d.stamp,rewards:!!d.rewards,guide:!!d.guide};
+}
 export function backup() {
-  const sketches = slots.map(k => JSON.parse(localStorage.getItem(k)));
+  const drafts=slots.map(k=>localStorage.getItem(k));
+  let data;
+  try {
+    if (!unreadable) data={garden:gardenId,world:state,sketches:drafts.map(raw=>readDraft(JSON.parse(raw)))};
+  } catch { /* Keep the original draft strings for recovery. */ }
+  const recovery=!data;
+  if (recovery) data={garden:gardenId,rawWorld:localStorage.getItem(key),rawDrafts:drafts};
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({world:state, sketches})],{type:'application/json'}));
-  a.download = 'iris-journal.json'; a.click();
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+  a.download = `iris-${gardenId}-${recovery?'recovery':'journal'}.json`; a.click();
+  if (!recovery) {
+    try {localStorage.setItem(gardenKey('export'),String(Date.now()));} catch { /* Download was still requested. */ }
+  }
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  return !recovery;
 }
 export async function restore(file) {
   if (file.size > 12000000) throw Error('Backup too large');
-  const {world, sketches} = JSON.parse(await file.text());
+  const {world, sketches, garden='play'} = JSON.parse(await file.text());
+  if (garden!==gardenId) throw Error('Wrong garden');
   validate(world);
+  world.tester=gardenId==='tester';
   if (!Array.isArray(sketches) || sketches.length !== slots.length) throw Error('Missing sketches');
   const drafts = sketches.map(d => {
-    if (d === null) return null;
-    const strokes = d.strokes.map(({points,erase}) => {
-      if (!points.length || !points.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))) throw Error('Invalid stroke');
-      return {points,erase:!!erase};
-    });
-    const thumbnail = png(d.thumbnail) ? d.thumbnail : '';
-    return JSON.stringify({strokes,thumbnail,stamp:!!d.stamp,rewards:!!d.rewards,guide:!!d.guide});
+    return d===null?null:JSON.stringify(readDraft(d));
   });
-  if (!confirm('Replace this browser’s garden, notes and sketches? Export a backup first if you want to keep them.')) return;
-  const keys = [key,...slots], previous = keys.map(k => localStorage.getItem(k));
-  function replace(values) {
-    keys.forEach(k => localStorage.removeItem(k));
-    values.forEach((v,i) => {if (v !== null) localStorage.setItem(keys[i],v);});
+  if (!confirm(`Replace the ${gardenName} garden, notes and sketches? Export a backup first. The other garden will not change.`)) return;
+  // Free space first, but never delete a value before its replacement succeeds.
+  const values=[JSON.stringify(world),...drafts];
+  const changes=[key,...slots].map((k,i)=>{
+    const before=localStorage.getItem(k),after=values[i];
+    return {k,before,after,delta:(after?.length||0)-(before?.length||0)};
+  }).filter(c=>c.before!==c.after).sort((a,b)=>a.delta-b.delta);
+  const write=(k,v)=>v===null?localStorage.removeItem(k):localStorage.setItem(k,v);
+  const applied=[];
+  try {
+    for (const change of changes) {
+      write(change.k,change.after);
+      applied.push(change);
+    }
+  } catch (error) {
+    for (const {k,before} of applied.reverse()) write(k,before);
+    throw error;
   }
-  try {replace([JSON.stringify(world),...drafts]);}
-  catch (error) {replace(previous); throw error;}
-  Object.assign(state,world);
+  try {localStorage.setItem(gardenKey('last-visible'),String(Date.now()));} catch { /* Optional heartbeat. */ }
   location.reload();
 }

@@ -19,7 +19,7 @@ function distance(a, b) {
 // Daily slots, not hashes of GPS cells: even a small search area stays private.
 function specimen(day, slot, habitat) {
   let hash = 2166136261;
-  for (const ch of `${day}:${slot}`) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619);
+  for (const ch of (slot.startsWith('bed')?slot:`${day}:${slot}`)) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619);
   return { id: `w${(hash >>> 0).toString(36)}`, habitat: habitat ?? (hash >>> 0) % 3 };
 }
 
@@ -70,7 +70,7 @@ export function walk(root, api) {
       <summary>Maps & flora share your area and IP · Details</summary>
       <p>${tester?'Controls uses one location fix. ':''}Walk follows GPS until you stop or hide the page. OpenStreetMap receives your area and IP. Map tiles may be cached.</p>
       <p>Either flora option shares your IP and map position rounded to 0.01° with iNaturalist and loads photos automatically. This browser remembers your choice.</p>
-      <p>Passenger mode collects quietly. ${tester?'Daily finds are fictional and need no GPS.':''}</p>
+      <p>Passenger mode collects quietly. ${tester?'Practice finds are fictional and need no GPS.':''}</p>
     </details>
   </div>
   <div class="row mode-bar"><button type="button" data-manual>${icon('controls')}Controls</button><button type="button" data-start>${icon('walk')}Walk · GPS</button><button type="button" data-stop hidden>Stop</button></div>
@@ -96,7 +96,7 @@ export function walk(root, api) {
     </details>
     <div class="row travel"><label data-passenger><input type="checkbox"> Passenger mode</label>
       <span class="muted">Stay on public paths. Never play while driving.</span></div>
-    <div data-daily><h3>Daily finds</h3>
+    <div data-daily><h3>Practice finds</h3>
     <div class="row beds"></div></div>
     <div data-queue hidden><h3>Field satchel</h3><p></p><button type="button">Identify next</button></div>
     <details><summary>Optional local weather</summary>
@@ -452,6 +452,11 @@ export function walk(root, api) {
     stop(session.manual?'Exploration paused while hidden.':'GPS stopped while hidden. Start a walk to resume.');
   }
   function leave() { stop(); }
+  function regrown(event) {
+    audio.regrown(event.detail);
+    guide.regrown();refresh();
+  }
+  window.addEventListener('iris-regrown',regrown);
   document.addEventListener('visibilitychange', hide);
   window.addEventListener('pagehide', leave);
   refresh();
@@ -460,6 +465,7 @@ export function walk(root, api) {
     disposed = true;
     document.removeEventListener('visibilitychange', hide);
     window.removeEventListener('pagehide', leave);
+    window.removeEventListener('iris-regrown',regrown);
     stop();
     map.destroy();
     view.remove();

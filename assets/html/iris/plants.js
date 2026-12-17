@@ -1,3 +1,5 @@
+import {gardenKey} from './profile.js';
+
 // Plate coordinates are also the sketchbook's native ink coordinates.
 // Rotate relative petal studies into absolute points so Canvas needs no SVG transforms.
 function whorl(x, y, count, petal, phase = 0) {
@@ -129,7 +131,7 @@ export function art(i) {
 }
 
 export function sketchKey(i) {
-  return 'irisexplorer.sketch.v1' + (Number(i) ? `.${i}` : '');
+  return gardenKey('sketch') + (Number(i) ? `.${i}` : '');
 }
 
 export function thumbnail(i) {

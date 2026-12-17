@@ -16,8 +16,34 @@ const strokes = {
   pond:'M3 33Q23 26 45 33Q29 39 3 33M10 40L21 39M27 42H39M26 31Q24 13 15 12M15 32L12 18M32 30L35 13M33 17Q30 6 36 5Q41 5 37 17ZM12 20Q4 7 10 7Q13 6 15 18ZM21 26L17 21',
   grove:'M15 4L6 20L11 19L3 30L14 29L15 40M16 30L25 30L19 19L24 20L15 4M32 10L24 23L29 22L23 33L33 32V40M35 32H44L37 22H41L32 10M5 42Q22 38 43 41M15 32V16'
 };
+// Only wash enclosed shapes. Filling the entire ink path would join open
+// strokes (stems, legs and hatching) with straight lines across the drawing.
+const contour=(name,...indices)=>{
+  const paths=strokes[name].split(/(?=M)/);
+  return indices.map(i=>paths[i]+'Z').join('');
+};
+const interiors={
+  bird:'M10 9C14 1 26 3 28 12C29 17 35 19 37 28L43 44L27 31C16 32 9 26 11 16Q7 16 6 21Q2 11 10 9Z',
+  cottage:'M8 18.25L23 4L31 10.9V6H37L38 17H37.9L40 18.7V20L39 42H9L8 20Z'+contour('cottage',5),
+  drop:contour('drop',0),wander:contour('wander',0),
+  garden:contour('garden',0,1,5,6,7),journal:contour('journal',0)+ 'M25 42L30 41L31 46L27 43L25 46Z',
+  sketch:contour('sketch',0),settings:contour('settings',0,1),
+  walk:contour('walk',0),controls:contour('controls',0),seed:contour('seed',0),
+  meadow:contour('meadow',1,2,3,4),pond:contour('pond',0,6,7),
+  grove:'M15 4L6 20L11 19L3 30L25 30L19 19L24 20ZM32 10L24 23L29 22L23 33L44 32L37 22H41Z'
+};
+export function iconWash(name,texture) {
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=texture.width;
+  const ctx=canvas.getContext('2d');
+  ctx.scale(canvas.width/48,canvas.height/48);
+  ctx.clip(new Path2D(interiors[name]),'evenodd');
+  ctx.drawImage(texture,0,0,48,48);
+  return canvas.toDataURL();
+}
+
 export function icon(name) {
-  return `<svg class="glyph" viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${strokes[name]}"/></svg>`;
+  return `<svg class="glyph" data-glyph="${name}" viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${strokes[name]}"/></svg>`;
 }
 
 export function emptyPlot(index) {

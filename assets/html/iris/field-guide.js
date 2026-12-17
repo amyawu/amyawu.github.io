@@ -1,7 +1,9 @@
 import {fieldTime, localFlora, metres} from './flora.js';
 
 import {heritage, inspiration} from './heritage.js';
-import {state, save} from './save.js';
+import {resting,gather} from './forage.js';
+import {fibreFor} from './studio.js';
+import {state, save, studySeeds} from './save.js';
 import {growthForm,regionalByKey,regionalNote} from './regional.js';
 
 const labels = ['Meadow','Wetland','Woodland'];
@@ -35,13 +37,17 @@ export function references(i, regions=[]) {
 export function bookmarks(root) {
   if (state.studies?.length) {
     const shelf=add(root,'section','','panel');
-    const local=state.studies.filter(item=>!regionalByKey.has(item.id));
+    const materials=state.studies.filter(item=>fibreFor(item.id));
+    if (materials.length) add(shelf,'h2','Fictional fibre plants');
+    for (const item of materials) add(shelf,'p',`${item.name} · ${fibreFor(item.id).cloth} · Seeds ${item.seeds}`);
+    const local=state.studies.filter(item=>typeof item.id==='number');
     if (local.length) add(shelf,'h2','Local flora · sketches');
     for (const item of local) {
       const row=add(shelf,'div','','row rule');
       if (item.thumbnail) add(row,'img','','thumb').src=item.thumbnail;
       add(row,'a',item.name,'button').href=`./sketch.html?flora=${item.id}`;
-      row.append(link(obs(item.photo.source),'Photo source ↗'));
+      if (item.photo) row.append(link(obs(item.photo.source),'Photo source ↗'));
+      else row.append(link(obs(item.id),'Observation ↗'),` by ${item.credit || 'iNaturalist contributor'}`);
     }
     const collection=state.studies.filter(item=>regionalByKey.has(item.id));
     if (collection.length) {
@@ -88,7 +94,7 @@ function photograph(parent,row) {
   image.src=photo.url;
 }
 
-function plantCard(grid,row,point,changed,follow) {
+function plantCard(grid,row,point,changed,reachable,notify,follow) {
   const card=add(grid,'article','','panel');
   card.tabIndex=-1;
   card.dataset.record=row.id;
@@ -121,14 +127,34 @@ function plantCard(grid,row,point,changed,follow) {
   add(card,'small','Past sighting, not a guaranteed find. Saved links can reveal the area.');
   const actions=add(card,'div','','row');
   if (follow) add(actions,'button','❀ Follow petals').onclick=follow;
-  if (row.photo) add(actions,'button','Sketch from photo').onclick=()=>{
-    state.studies ??= [];
-    const {id,name,photo}=row;
-    if (!state.studies.some(item=>item.id===id)) {
-      state.studies.push({id,name,photo,strokes:[],guide:true});
-      if (!save()) {state.studies.pop();return;}
+  const {id,name,photo}=row;
+  const findStudy=()=>state.studies?.find(item=>item.id===id);
+  const collect=add(actions,'button','Collect seed');
+  function update() {
+    collect.disabled=resting(state,`l${id}`);
+    collect.textContent=collect.disabled?'Regrowing · check back later':'Collect seed';
+  }
+  function claim() {
+    const existing=findStudy();
+    if (resting(state,`l${id}`)) return !!existing;
+    if (!reachable(row)) {notify('Walk within 100 m with a fresh GPS signal to collect.');return false;}
+    const item=existing || {id,name,photo:photo??null,strokes:[],guide:!!photo,seeds:0};
+    if (!existing && !photo) item.credit=row.credit || '';
+    const seeds=studySeeds(item);
+    if (!existing) (state.studies??=[]).push(item);
+    item.seeds=seeds+1;
+    const reward=gather(state,`l${id}`,save);
+    if (!reward) {
+      item.seeds=seeds;
+      if (!existing) state.studies.pop();
+      return false;
     }
-    location.href=`./sketch.html?flora=${id}`;
+    update();changed();notify('+1 sketch seed · +1 regional seed'+reward.bonus);return true;
+  }
+  update();collect.onclick=claim;
+  const reference=findStudy() || row;
+  add(actions,'button',reference.photo?'Sketch from photo':'Sketch freehand').onclick=()=>{
+    if (claim() || findStudy()) location.href=`./sketch.html?flora=${id}`;
   };
   const button=add(actions,'button','Save to journal','primary');
   button.disabled=!!saved(row);
@@ -175,11 +201,12 @@ export function fieldGuide(root,showFlora,tester,reachable,notify) {
     });
     root.dispatchEvent(new Event('flora-change'));
   }
+  const available=()=>tester?ranked:ranked.filter(row=>!resting(state,`l${row.id}`));
   function reveal(rows,index=0) {
     if (!rows.length || !last) return;
     if (!tester) {
       const selected=rows[index];
-      rows=rows.filter(reachable);
+      rows=rows.filter(row=>reachable(row) && !resting(state,`l${row.id}`));
       if (!rows.length) return notify('Walk within 100 m of the marker with a fresh GPS signal.');
       index=Math.max(0,rows.indexOf(selected));
     }
@@ -190,7 +217,7 @@ export function fieldGuide(root,showFlora,tester,reachable,notify) {
       add(nav,'small',`${index+1} / ${rows.length}`);
       add(nav,'button','Next →').onclick=()=>reveal(rows,(index+1)%rows.length);
     }
-    plantCard(content,rows[index],last,changed,tester?()=>{
+    plantCard(content,rows[index],last,changed,reachable,notify,tester?()=>{
       tracked=rows[index];
       changed();
       content.closest('dialog').close();
@@ -200,8 +227,9 @@ export function fieldGuide(root,showFlora,tester,reachable,notify) {
   }
   function featured() {
     if (tracked) return tracked;
-    const fresh=ranked.filter(row=>!saved(row));
-    const pool=fresh.length?fresh:ranked;
+    const rows=available();
+    const fresh=rows.filter(row=>!saved(row));
+    const pool=fresh.length?fresh:rows;
     return pool.find(row=>row.photo) ?? pool[0];
   }
   function inspect() {
@@ -228,7 +256,8 @@ export function fieldGuide(root,showFlora,tester,reachable,notify) {
   return {tester,clear,refresh,reveal,saved,preview,inspect,featured,
     get tracking() {return !!tracked;},
     untrack() {tracked=null;changed();},
-    get rows() {return ranked;},
+    regrown:changed,
+    get rows() {return available();},
     load(results,point) {
       sample={results,lat:point.lat,lon:point.lon};last=null;refresh(point);
     },
