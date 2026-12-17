@@ -554,6 +554,13 @@ function cuttingShape(shape) {
 export async function drawCutting(canvas,bed,name,dx,dy,scale,color,bend=0) {
   const fibre=fibreFor(bed.study);
   const shape=fibre?{lean:0,height:95}:cuttingShape(await studyShape(bed,name));
+  // Turn the spray toward the open side of the vase, with the bells in
+  // front of the stalk. cuttingShape owns this stem, not the garden plant.
+  if (shape.kind==='lily' && shape.plan?.cutting) {
+    const spray=shape.plan.stems[0];
+    spray.direction=Math.sign(dx)||spray.direction;
+    spray.tilt=spray.tilt*.2-Math.atan2(dx,dy)-bend;
+  }
   const flower=document.createElement('canvas');
   // Tall blooms can extend beyond the journal's 196 × 140 illustration.
   // Keep their root fixed while reserving room above and beside the shoot.

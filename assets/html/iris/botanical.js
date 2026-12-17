@@ -137,11 +137,16 @@ export function paintBotanical(ctx,shape,t,colors,seedHead,pendants) {
     const lily=kind==='lily';
     const n=stem.florets.length;
     const direction=stem.direction;
-    if (lily) path(`M0 0Q${direction*6} -48 ${direction*52} -26`);
+    // A cut lily bows forward under the bells. Use the same projected arch
+    // for the ink and every attachment, including the outermost bell.
+    const bow=lily && plan.cutting;
+    const controlX=bow?12:6, tipX=bow?46:52, tipY=bow?5:-26;
+    if (lily) path(`M0 0Q${direction*controlX} -48 ${direction*tipX} ${tipY}`);
     else path('M0 0V-43');
     stem.florets.forEach((f,i)=>{
       const u=i/(n-1), side=lily?direction:i%2?1:-1;
-      const x=lily?side*(12*u*(1-u)+52*u*u):0,y=lily?-96*u*(1-u)-26*u*u:-43*u;
+      const x=lily?side*(2*controlX*u*(1-u)+tipX*u*u):0;
+      const y=lily?-96*u*(1-u)+tipY*u*u:-43*u;
       const size=unit(open*1.8-u*.7)*f.scale*(1-.35*u);
       if (!size) return;
       path(`M${x} ${y}q${side*6} -2 ${side*7} 5`);
