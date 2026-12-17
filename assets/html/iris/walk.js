@@ -101,7 +101,7 @@ export function walk(root, api) {
       <span class="muted">Stay on public paths. Never play while driving.</span></div>
     <div data-daily><h3>Practice finds</h3>
     <div class="row beds"></div></div>
-    <div data-queue hidden><h3>Field satchel</h3><p></p><button type="button">Identify next</button></div>
+    <div data-queue hidden><h3>Field satchel</h3><p></p><button type="button">View next find</button></div>
     <details><summary>Optional local weather</summary>
       <p>One lookup shares your IP and map position rounded to 0.1° (about 11 km) with Open-Meteo.</p>
       <button type="button" data-sky>Share area with Open-Meteo</button>
