@@ -5,12 +5,14 @@ import {moonSeed,isOriginal} from './moon.js';
 
 const params=new URLSearchParams(location.search);
 const free=params.has('free');
+const plot=free && /^#plot-[1-9]\d*$/.test(location.hash)?Number(location.hash.slice(6))-1:undefined;
+const plotUnavailable=()=>plot===undefined?!world.beds.includes(null):world.beds[plot]!==null;
 const original=!free && isOriginal(params.get('original')) && world.studies?.find(item=>item.id===params.get('original'));
 const study=!free && !original && world.studies?.find(item=>item.id===Number(params.get('flora')));
 if (!free && ((params.has('original') && !original) || (params.has('flora') && !study))) location.replace('./#journal');
 const requested = Number(params.get('id'));
 const id = Number.isInteger(requested) && plants[requested] ? requested : 0;
-const plant = free?{name:'Free drawing'}:original || study || plants[id];
+const plant = free?{name:'Pandora’s sketch'}:original || study || plants[id];
 const paper = document.querySelector('canvas');
 const view = paper.getContext('2d');
 const ink = document.createElement('canvas');
@@ -22,7 +24,7 @@ const byId = id => document.getElementById(id);
 const bonus = byId('bonus'), guide = byId('guide'), message = byId('message');
 const key = sketchKey(id);
 const flower = plant.path ? new Path2D(plant.path) : null;
-byId('plate').textContent = study?'LOCAL FLORA':fictionalName(`FICTIONAL / 0${id+1}`);
+byId('plate').textContent = study?'FIELD SKETCH':fictionalName(`FANTASY / 0${id+1}`);
 byId('species').textContent = plant.name;
 const intro=byId('intro');
 document.title = `${plant.name} · IRIS`;
@@ -114,15 +116,20 @@ function saveDraft() {
   settings();
 }
 if (free || original) {
-  byId('plate').textContent=fictionalName('MOON GARDEN');
+  byId('plate').textContent=fictionalName(original?'PANDORA':plot===undefined?'JOURNAL':`PLOT ${plot+1}`);
+  if (plot!==undefined) {
+    const back=document.querySelector('header a');
+    back.href='./#garden';
+    back.lastChild.textContent='← Back to garden';
+  }
   byId('sketch-options').hidden=guide.disabled=true;
   if (original) {
     intro.textContent=original.latin || 'An original fictional plant.';
     for (const id of ['pencil','eraser','undo','redo','controls']) byId(id).hidden=true;
     paper.tabIndex=-1;paper.style.cursor='default';paper.style.touchAction='auto';
-    message.textContent='Original ink · preserved in your journal';
+    message.textContent='Original sketch · saved in Pandora’s garden';
   } else {
-    intro.textContent='Invent a ✦ plant. Draw anytime, then spend one moon seed to grow it. A new seed arrives each full moon; unused seeds don’t stack.';
+    intro.textContent='One seed per full moon. Unused seeds don’t stack.';
     byId('moon-fields').hidden=byId('moon-date').hidden=plantButton.hidden=false;
     for (const field of ['name','latin']) {
       const input=byId('moon-'+field);
@@ -132,11 +139,11 @@ if (free || original) {
 
     plantButton.onclick=()=>{
       if (conflict || pointer!==null) return;
-      if (!world.beds.includes(null)) {location.href='./#garden';return;}
+      if (plotUnavailable()) {location.href='./#garden';return;}
       if (!state.thumbnail || !state.name.trim() || !moonSeed(world).available) return;
-      if (!confirm(`Grow ✦ ${state.name.trim()}? This uses one moon seed and preserves the original drawing in your journal.`)) return;
-      if (plantOriginal(state)) {dirty=false;plantButton.disabled=true;location.href='./#garden';}
-      else {settings();message.textContent='Could not plant. Your moon seed was not spent.';}
+      if (!confirm(`Plant ✦ ${state.name.trim()}${plot===undefined?'':` in plot ${plot+1}`}? This uses Pandora’s seed. Your sketch stays in the journal.`)) return;
+      if (plantOriginal(state,plot)) {dirty=false;plantButton.disabled=true;location.href='./#garden';}
+      else {settings();message.textContent='Could not plant. You still have Pandora’s seed.';}
     };
     document.addEventListener('visibilitychange',()=>{if (!document.hidden) settings();});
 
@@ -402,11 +409,11 @@ function settings() {
   if (original) return;
   byId('conflict').hidden=!conflict;
   if (free) {
-    const seed=moonSeed(world),full=!world.beds.includes(null);
+    const seed=moonSeed(world),full=plotUnavailable();
     byId('moon-date').textContent=seed.label;
     plantButton.disabled=conflict || (!full && (!seed.available || !state.thumbnail || !state.name.trim() || unreadable));
-    plantButton.textContent=full?'View garden':'Plant · 1 moon seed';
-    message.textContent=conflict?'Resolve the two drafts above before planting.':full?'Free a plot before planting.':!seed.available?'Keep drawing for the next full moon.':
+    plantButton.textContent=full?'View garden':'Plant with Pandora’s seed';
+    message.textContent=conflict?'Resolve the two drafts above before planting.':full?(plot===undefined?'Free a plot before planting.':'This plot is unavailable. Choose another in the garden.'):!seed.available?'Keep drawing for the next full moon.':
       !state.thumbnail?'Draw your plant on the paper.':!state.name.trim()?'Give your plant a name.':'Your drawing will stay in the journal.';
     clearTimeout(moonTimer);
     moonTimer=setTimeout(settings,Math.min(2147483647,seed.next-Date.now()+100));

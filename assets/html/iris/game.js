@@ -14,7 +14,7 @@ import {gather,resting,clearExpired} from './forage.js';
 import {walk} from './walk.js';
 import {localOnlyEnabled,setLocalOnly} from './flora-feed.js';
 
-import {bookmarks, journalCollections, references, fictionalStudy, fieldNote} from './field-guide.js';
+import {bookmarks, journalCollections, moonSketchLink, updateMoonSketch, references, fictionalStudy, fieldNote} from './field-guide.js';
 import {inspiration,folklorePattern} from './heritage.js';
 import {icon, emptyPlot} from './illustrations.js';
 
@@ -26,7 +26,7 @@ const title='IRIS · Identify, Record, Illustrate, Sow';
 const names = Object.keys(screens);
 if (state.tester) $('.brand').append(' · Tester');
 $('nav').innerHTML = names.map(k => `<a href="#${k}">${icon(k)}<span>${screens[k]}</span></a>`).join('');
-$('nav a[href="#journal"]').insertAdjacentHTML('afterend',`<a class="quick-sketch" href="./sketch.html?free">${icon('sketch')}Sketch</a>`);
+
 let route, cleanup, map, live, toastTimer;
 function notify(text) {
   $('#toast').textContent = text;
@@ -302,8 +302,8 @@ function geneClipboard(sheet,bed,name,record) {
 
 function regionalSeeds(index) {
   const shelf=document.createElement('details');
-  shelf.innerHTML=`<summary>Regional garden · ${regional.length} offline traditions</summary>
-    <p class="muted">New gardens start with three single-use seeds. Choose any study. Find more seeds in Wander. These illustrations aren’t local sightings or claims of native range.</p>
+  shelf.innerHTML=`<summary>Choose a regional plant · ${regional.length} studies</summary>
+    <p class="muted">Choose any plant, or sort by location. These are studies, not nearby sightings.</p>
     <button data-locate-study>Use my location</button> <small role="status"></small>
     <label>Plant and place <select></select></label><div></div><button data-sow-study>Plant study</button>`;
   const select=shelf.querySelector('select'),plant=shelf.querySelector('[data-sow-study]');
@@ -362,9 +362,11 @@ function plot(index) {
   const b = state.beds[index];
   if (!b) {
     const seeds = known().filter(i => state.entries[i].seeds);
-    const hint=state.regionalSeeds?'Choose a study below or find more seeds in Wander.':'Find seeds at stars or local flora markers.';
-    dialog(`<p class="label">Plot 0${index+1}</p><h2>Seed satchel</h2><div class="row">${seeds.map(i => `<button data-seed="${i}">${fictionalName(plants[i].name)} × ${state.entries[i].seeds}</button>`).join('') || `<p>${hint} Each planting uses one seed.</p><a class="button primary" href="#wander">Wander</a>`}</div>`);
+    const regionalStock=(state.regionalSeeds||0)+(state.studies||[]).filter(s=>isRegional(s.id)).reduce((n,s)=>n+studySeeds(s),0);
+    const drafts=(state.studies||[]).filter(s=>typeof s.id==='number' && studySeeds(s) && !s.thumbnail);
+    dialog(`<p class="label">Plot ${index+1}</p><h2>Plant a seed</h2><p>Each planting uses one seed.</p><div class="row">${seeds.map(i => `<button data-seed="${i}">${fictionalName(plants[i].name)} × ${state.entries[i].seeds}</button>`).join('') || (regionalStock || drafts.length?'':'<a class="button primary" href="#wander">Find seeds</a>')}</div>`);
     regionalSeeds(index);
+    if (moonSeed(state).available || state.moonDraft) content.append(moonSketchLink(index));
     const studies=state.studies?.filter(item=>(item.thumbnail || fibreFor(item.id)) && !isRegional(item.id) && studySeeds(item)) || [];
     if (studies.length) {
       if (!seeds.length) content.querySelector('.row').replaceChildren();
@@ -377,8 +379,15 @@ function plot(index) {
         content.querySelector('.row').append(button);
       }
     }
+    for (const draft of drafts) {
+      const link=document.createElement('a');
+      link.className='button';
+      link.href=`./sketch.html?flora=${draft.id}`;
+      link.textContent=`Sketch ${draft.name} before planting →`;
+      content.querySelector('.row').append(link);
+    }
     const variants=document.createElement('details');
-    variants.innerHTML='<summary>✦ Folklore varieties</summary><p>Choose an unlocked pattern instead of the plain flower. Both use one seed from the same stock.</p><div class="row"></div>';
+    variants.innerHTML='<summary>✦ Fantasy varieties</summary><p>Choose an unlocked pattern instead of the plain flower. Both use one seed from the same stock.</p><div class="row"></div>';
     for (const i of seeds) for (const region of state.entries[i].regions||[]) {
       if (!folklorePattern(region)) continue;
       const choice=document.createElement('button');
@@ -412,15 +421,14 @@ function plot(index) {
   const regionalPlant=regionalByKey.get(b.study);
   const fibre=fibreFor(b.study);
   const original=isOriginal(b.study);
-  const sketchLink=original?`<a class="button" href="./sketch.html?original=${study.id}">Original ink</a>`:study && !isRegional(study.id) && !fibre?`<a class="button" href="./sketch.html?flora=${study.id}">Open sketch</a>`:'';
+  const sketchLink=original?`<a class="button" href="./sketch.html?original=${study.id}">View Pandora’s sketch</a>`:study && !isRegional(study.id) && !fibre?`<a class="button" href="./sketch.html?flora=${study.id}">Open sketch</a>`:'';
   const actions=study ? sketchLink : (grown ? `<button id="keep">Keep in herbarium</button>` : '')+sketch(b.i);
   const canPress=()=>!fibre && !b.pressed && bloomColor(state,b)>0;
   const [minPetals,maxPetals]=petalRange(b,state);
   const yieldLabel=maxPetals===0?'journal only':maxPetals===1?'1 dye petal':`${minPetals}–${maxPetals} dye petals`;
   const retireId=study?'lift':b.dead?'clear-bed':'retire';
   dialog(`${growing(b)}<h2></h2><p>${status||stages[stage(b)]} · Planted ${new Date(b.at).toLocaleDateString()}</p>
-    <small>${profile.label} · #${b.record} · Generation ${record.generation}${record.parent?` · Parent #${record.parent}`:''}</small>
-    <p class="muted">${note || (state.mode==='evergreen'?'Evergreen · no aging or thirst.':`Life cycle: ${profile.life/(24*hour)} garden days. Soil dries after ${profile.thirst/(24*hour)} days away.`)}</p>
+    ${note?`<p>${note}</p>`:''}
     ${fibre?`<p>${fibre.cloth} · ${fibreStems(b)} stems</p>${grown?`<button id="harvest-fibre">Harvest ${fibreStems(b)} sheets + ${fibreStems(b)} petals</button><a class="button" href="#cottage">Cut for a vase instead</a>`:''}`:grown?'<a class="button primary" href="#cottage">Make a bouquet</a>':''}
     ${!status && !grown?`<p>${Math.floor(b.growth/bloom*100)}% grown · ${b.water?`2× for up to ${Math.ceil(b.water/hour)} h`:`${bloomHours(b)} h at full speed from sprout to bloom`}</p>`:''}
     ${watering?`<button id="water" ${!state.drops?'disabled':''}>${icon('drop')} Water · ${state.drops||0} left</button><small id="water-result" role="alert"></small>`:b.wateredOn===localDay()?'<p class="muted">Watered today · resets at local midnight.</p>':''}
@@ -431,6 +439,10 @@ function plot(index) {
     ${!study && b.dead?'<button id="press">Press remains</button>':''}
     <button id="${retireId}" data-retire>${b.dead?'Clear plot':'Retire plant'}</button></div>
     ${state.tester?'<details class="gene-sheet"><summary>Gene clipboard</summary><div class="gene-paper">Reading traits…</div></details>':''}
+    <details class="plant-care"><summary>Care &amp; plant history</summary>
+      <p>${state.mode==='evergreen'?'Evergreen · no aging or thirst.':`Life cycle: ${profile.life/(24*hour)} garden days. Soil dries after ${profile.thirst/(24*hour)} days away.`}</p>
+      <small>${profile.label} · #${b.record} · Generation ${record.generation}${record.parent?` · Parent #${record.parent}`:''}</small>
+    </details>
     <p class="label">Move or swap with plot</p><div class="row">${state.beds.map((_,k) => `<button data-to="${k}" ${k===index?'disabled':''}>${k+1}</button>`).join('')}</div>`);
   const name=(study || plants[b.i]).name;
   const label=plantLabel(state,b);
@@ -441,7 +453,7 @@ function plot(index) {
   if (study && (isRegional(study.id) || typeof study.id==='number')) {
     const yieldNote=document.createElement('p');yieldNote.className='muted';
     yieldNote.textContent=isRegional(study.id)?'Study-grown · up to 2 dye petals over its lifetime.':'Field-grown · 6–10 dye petals per bloom.';
-    content.querySelector('h2').after(yieldNote);
+    content.querySelector('.plant-care').append(yieldNote);
   }
   if (original && study.latin) {
     const latin=document.createElement('i');latin.textContent=study.latin;
@@ -450,7 +462,7 @@ function plot(index) {
   if (study && !fibre && !original) {
     const note=document.createElement('details');
     const summary=document.createElement('summary');
-    summary.textContent=regionalPlant?`Regional garden · ${regionalPlant.place}`:isWorld(study.id)?'World flora · sources':'Local flora · sources';
+    summary.textContent=regionalPlant?`Regional garden · ${regionalPlant.place}`:isWorld(study.id)?'World flora · sources':'Field sketch · sources';
     note.append(summary,speciesStudy(study));content.append(note);
   }
   if (fibre && grown) $('#harvest-fibre').onclick=()=>{
@@ -572,17 +584,24 @@ function drawStudy(canvas,bed,color,preview=false) {
 }
 
 function garden() {
-  const stock = known().filter(i=>state.entries[i].seeds).map(i=>`${fictionalName(plants[i].name)} × ${state.entries[i].seeds}`);
+  const collected=known().filter(i=>state.entries[i].seeds);
+  const stock=collected.map(i=>`${fictionalName(plants[i].name)} × ${state.entries[i].seeds}`);
+  let total=collected.reduce((n,i)=>n+state.entries[i].seeds,state.regionalSeeds||0);
   if (state.regionalSeeds) stock.push(`Regional × ${state.regionalSeeds}`);
   for (const item of state.studies||[]) {
     const count=studySeeds(item);
+    total+=count;
     if (count) stock.push(`${fibreFor(item.id)||isOriginal(item.id)?fictionalName(item.name):item.name} × ${count}`);
   }
-  page.innerHTML = `<div class="row spread"><h1>My garden</h1><a class="button primary" href="#wander">${icon('wander')} Find seeds</a></div>
-    <div class="row garden-links"><a class="button" href="#cottage">${icon('cottage')} Cottage</a><button id="rain">${icon('drop')} ${state.drops||0} / 9</button></div>
-    <div class="row stock">${icon('seed')}<span></span><small>+ Plant a seed · Random flower seed each Monday</small></div>
-    <small class="muted">${fictionLegend}</small>
-    <div class="beds">${state.beds.map((b,k) => `<button class="bed" data-plot="${k}"></button>`).join('')}</div>`;
+  const open=state.beds.includes(null);
+  const hint=!open?'Choose a plant to care for it.':total?'Select + to plant a seed.':moonSeed(state).available?'Select + to draw your own plant.':'Find seeds in Wander or come back Monday.';
+  page.innerHTML = `<div class="row spread book-heading"><h1>My garden</h1><a class="button primary" href="#wander">${icon('wander')} Find seeds</a></div>
+    <div class="garden-tools"><details class="stock"><summary>${icon('seed')} ${total} seed${total===1?'':'s'}</summary>
+      <span></span><p>One free seed every Monday.</p><p>${fictionLegend}</p></details>
+      <button id="rain">${icon('drop')} Rain ${state.drops||0} / 9</button></div>
+    <p class="garden-hint muted">${hint}</p>
+    <div class="beds">${state.beds.map((_,k) => `<button class="bed" data-plot="${k}"></button>`).join('')}</div>
+    <div class="row garden-links"><a class="button" href="#cottage">${icon('cottage')} Cottage</a></div>`;
   $('.stock span').textContent=stock.join(' · ') || 'Empty satchel';
   $('#rain').onclick=()=>dialog(`<h2>Rain jar · ${state.drops||0} / 9</h2><p>Plants grow at full speed while you’re away or walking with GPS in Wander, and at ¼ speed otherwise. At full speed, sketches bloom in 32–64 hours and fictional seeds in 48 hours.</p><p>Collect a drop every 4 hours away. Use one drop per plant per day to revive it or boost growth for 6 hours. The limit resets at local midnight.</p><p>${modeNotes[state.mode||'gentle']}</p>`);
   refreshBeds();
@@ -605,7 +624,7 @@ function refreshBeds() {
   });
 }
 function journal() {
-  page.innerHTML = `<div class="row spread"><h1>Field journal <img class="journal-mark" src="./iris-icon.svg" width="32" height="32" alt=""></h1><a class="button primary" href="./sketch.html?free">${icon('sketch')} Free drawing</a></div><p class="muted" data-moon data-collections="moon">${moonSeed(state).label}</p><small class="muted" data-collections="folklore moon">${fictionLegend}</small><div data-collection-items></div>`;
+  page.innerHTML = `<div class="row spread book-heading"><h1>Journal <img class="journal-mark" src="./iris-icon.svg" width="32" height="32" alt=""></h1></div><div data-collection-items></div>`;
   const items=page.querySelector('[data-collection-items]');
   journalCollections(page);
   const research=worldShelf(state,save);
@@ -614,10 +633,11 @@ function journal() {
   let timer,signature;
   function lunarStatus() {
     const seed=moonSeed(state), full=!state.beds.includes(null);
-    page.querySelector('[data-moon]').textContent=seed.label;
+    updateMoonSketch(page.querySelector('.moon-sketch'),seed);
+    page.querySelector('[data-moon]').textContent=seed.nextLabel;
     for (const button of items.querySelectorAll('[data-regrow]')) {
       button.disabled=full || !seed.available;
-      button.textContent=!seed.available?'Regrow next full moon':full?'Free a plot to regrow':'Regrow · 1 moon seed';
+      button.textContent=!seed.available?'Regrow next full moon':full?'Free a plot to regrow':'Grow a variation';
     }
     clearTimeout(timer);
     timer=setTimeout(lunarStatus,Math.min(2147483647,seed.next-Date.now()+100));
@@ -650,12 +670,12 @@ function journalItems(items) {
   const entries=known().sort((a,b)=>state.entries[b].first-state.entries[a].first);
   items.innerHTML='<div class="grid" data-collections="folklore"></div>';
   const grid=items.firstElementChild;
-  if (!entries.length && !state.studies?.length && !state.flora?.length) grid.innerHTML=`<section class="empty-journal" data-collections=""><img src="./iris.svg" alt=""><a href="#wander">Find your first specimen →</a></section>`;
+  if (!entries.length && !state.studies?.length && !state.flora?.length) grid.innerHTML=`<section class="empty-journal" data-collections=""><img src="./iris.svg" alt=""><a href="#wander">Find your first plant in Wander →</a></section>`;
   for (const i of entries) {
     const p = plants[i], e = state.entries[i], card = document.createElement('article');
     card.className = 'panel entry';
-    card.innerHTML = `<small>${new Date(e.first).toLocaleDateString()} · ${zones[i>>1]}</small>${art(i)}<h3>${fictionalName(p.name)}</h3><p><i>${p.latin}</i></p><p>${p.note}</p><small>Seeds ${e.seeds} · Pressed ${e.kept}</small><label><textarea class="fieldnote" placeholder="Your field notes…" maxlength="5000" aria-label="Notes on ${p.name}"></textarea></label><div class="row">${sketch(i)}</div>`;
-    card.insertAdjacentHTML('beforeend',`<p class="muted">${fieldNote(i)}</p>${references(i,e.regions)}`);
+    card.innerHTML = `<small>Fantasy · ${new Date(e.first).toLocaleDateString()} · ${zones[i>>1]}</small>${art(i)}<h3>${fictionalName(p.name)}</h3><small>Seeds ${e.seeds} · Pressed ${e.kept}</small><label><textarea class="fieldnote" placeholder="Your field notes…" maxlength="5000" aria-label="Notes on ${p.name}"></textarea></label><div class="row">${sketch(i)}</div>`;
+    card.insertAdjacentHTML('beforeend',`<details class="species-study"><summary>About this plant</summary><p><i>${p.latin}</i></p><p>${p.note}</p><p class="muted">${fieldNote(i)}</p></details>${references(i,e.regions)}`);
     const note = card.querySelector('textarea');
     note.value=e.note;
     note.oninput=()=>{state.entries[i].note=note.value;save();};
@@ -818,8 +838,14 @@ render();requestAnimationFrame(frame);
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./offline.js').catch(() => notify('Offline reload unavailable in this browser.'));
 }
+let nextFullMoon=moonSeed(state).next;
 setInterval(()=>{
   if (document.hidden || modal.open) return;
+  if (Date.now()>=nextFullMoon) {
+    const seed=moonSeed(state);
+    nextFullMoon=seed.next;
+    if (seed.available) notify('☾ Pandora’s seed has returned.');
+  }
   const expired=clearExpired(state);
   if (expired.length) {save();window.dispatchEvent(new CustomEvent('iris-regrown',{detail:expired}));}
   if (state.day!==localDay()) {

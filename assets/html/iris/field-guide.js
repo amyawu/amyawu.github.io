@@ -33,9 +33,34 @@ function add(parent, tag, text, className='') {
 export function references(i, regions=[]) {
   const base = inspiration('general',i);
   const stories = regions.map(key=>inspiration(key,i)).filter(ref=>ref.url!==base.url);
-  return `<details class="sources"><summary>Botanical inspiration${stories.length?' & regional stories':''}</summary>
+  return `<details class="sources"><summary>Real inspiration${stories.length?' & fantasy varieties':''}</summary>
     <p>${base.botanical}</p><a href="${base.url}" target="_blank" rel="noreferrer">${base.source} ↗</a>
-    ${stories.map(ref=>`<h4>${fictionalName(ref.title)} · fiction</h4><p>${ref.note}</p><a href="${ref.url}" target="_blank" rel="noreferrer">${ref.source} ↗</a>`).join('')}</details>`;
+    ${stories.map(ref=>`<h4>${fictionalName(ref.title)}</h4><p><b>Fictional variant:</b> ${ref.story}</p>
+      <p><b>Real inspiration:</b> ${ref.motif} <a href="${ref.url}" target="_blank" rel="noreferrer">${ref.source} ↗</a></p>`).join('')}</details>`;
+}
+
+export function updateMoonSketch(link,seed) {
+  const draft=state.moonDraft;
+  const started=draft && (draft.strokes.length || draft.name.trim() || draft.latin.trim());
+  link.dataset.draft=String(!!started);
+  const title=started && draft.name.trim() || 'Pandora’s sketch';
+  const action=started?'Continue sketch':'Draw a plant';
+  link.querySelector('strong').textContent=title;
+  link.querySelector('.moon-action').textContent=action;
+  link.querySelector('.moon-status').textContent=seed.available?'1 seed ready':'Plant next full moon';
+  const preview=link.querySelector('img');
+  preview.hidden=!draft?.thumbnail;
+  if (draft?.thumbnail && preview.getAttribute('src')!==draft.thumbnail) preview.src=draft.thumbnail;
+  link.querySelector('svg').style.display=draft?.thumbnail?'none':'';
+}
+
+export function moonSketchLink(index) {
+  const link=document.createElement('a');
+  link.className='moon-sketch';
+  link.href='./sketch.html?free'+(index===undefined?'':`#plot-${index+1}`);
+  link.innerHTML=`${icon('pandora')}<img alt="" hidden><span><strong></strong><span class="moon-status muted"></span></span><span class="moon-action"></span>`;
+  updateMoonSketch(link,moonSeed(state));
+  return link;
 }
 
 // Collections are views of the same records, never extra seeds or duplicate sketches.
@@ -59,21 +84,23 @@ export function journalCollections(root) {
     note.replaceChildren();
     if (item) note.append(speciesStudy({id:item.key,name:item.name}));
   };
-  items.before(filters,hint,library);
+  const moon=add(root,'p','','muted');moon.dataset.moon='';
+  const sketch=moonSketchLink();
+  sketch.dataset.collections='moon';
+  items.before(filters,sketch,hint,moon,library);
   const empty=add(root,'div','','collection-empty');
   empty.hidden=true;
   const suggestions={
-    local:['journal','Collect a plant in Wander to start a sketch.','#wander'],
-    cultural:['garden','Explore a plant and its history in the catalogue above.'],
-    folklore:['meadow','Look for a fictional star in Wander.','#wander'],
-    moon:['seed','Draw your first moon plant.','./sketch.html?free']
+    local:['journal','Find a plant in Wander →','#wander'],
+
+    folklore:['meadow','Look for stars in Wander →','#wander']
   };
   const views=[
     ['all','All',''],
-    ['local','Local','Real plants collected in Wander. A local sketch can also have a cultural story.'],
-    ['cultural','Cultural','Real plants and their documented connections to people and places. Browse without spending a seed.'],
-    ['folklore','✦ Folklore','Imaginary plants. Explore a region to unlock its stories, then reread them anywhere. Weekly seeds do not unlock stories.'],
-    ['moon','✦ Moon','Use a moon seed to grow your drawing or a new variation of an archived plant.']
+    ['local','Field','Sketch the real plants you found in Wander.'],
+    ['cultural','Culture','Real plants and how people use, celebrate or remember them.'],
+    ['folklore','✦ Fantasy','Plants invented for IRIS, sometimes inspired by real places and traditions.'],
+    ['moon','✦ Pandora','Draw anytime. Each full moon gives you one seed to plant a sketch or grow a variation.']
   ];
   for (const [key,label,description] of views) {
     const button=add(filters,'button',label);
@@ -85,7 +112,8 @@ export function journalCollections(root) {
         block.hidden=key!=='all' && !block.dataset.collections.split(' ').includes(key);
       }
       hint.textContent=description;hint.hidden=!description;
-      empty.hidden=key==='all' || !!items.querySelector(`[data-collections~="${key}"]:not(.grid), [data-collections~="${key}"] .entry`);
+      moon.hidden=key!=='moon';
+      empty.hidden=!suggestions[key] || !!items.querySelector(`[data-collections~="${key}"]:not(.grid), [data-collections~="${key}"] .entry`);
       if (!empty.hidden) {
         const [glyph,text,href]=suggestions[key];
         empty.innerHTML=icon(glyph);
@@ -106,13 +134,13 @@ export function bookmarks(root) {
   }
   for (const item of studies.filter(item=>typeof item.id==='number')) {
     const tradition=traditions.get(item.name.trim().toLowerCase());
-    const section=shelf('Local flora · sketch',tradition?'local cultural':'local');
+    const section=shelf('Field sketch',tradition?'local cultural':'local');
     const row=add(section,'div','','row rule');
     if (item.thumbnail) add(row,'img','','thumb').src=item.thumbnail;
     add(row,'a',item.name,'button').href=`./sketch.html?flora=${item.id}`;
     if (item.photo) row.append(link(obs(item.photo.source),'Photo source ↗'));
     else row.append(link(obs(item.id),'Observation ↗'),` by ${item.credit || 'iNaturalist contributor'}`);
-    if (tradition) add(section,'small','Also in Cultural · '+tradition.place);
+    if (tradition) add(section,'small','Also in Culture · '+tradition.place);
     section.append(speciesStudy(item));
   }
   const collection=studies.filter(item=>regionalByKey.has(item.id));
@@ -128,22 +156,22 @@ export function bookmarks(root) {
   }
   const materials=studies.filter(item=>fibreFor(item.id));
   if (materials.length) {
-    const section=shelf('Fictional fibre plants','folklore');
+    const section=shelf('✦ Fantasy · fibre plants','folklore');
     for (const item of materials) add(section,'p',`${fictionalName(item.name)} · ${fibreFor(item.id).cloth} · Seeds ${item.seeds}`);
   }
   const originals=studies.filter(item=>isOriginal(item.id));
   if (originals.length) {
-    const section=shelf('✦ Moon garden · original plants','moon');
+    const section=shelf('✦ Pandora’s garden','moon');
     for (const item of originals) {
       const row=add(section,'div','','row rule');
-      const ink=add(row,'img','','thumb');ink.src=item.thumbnail;ink.alt='Original ink';
+      const ink=add(row,'img','','thumb');ink.src=item.thumbnail;ink.alt='Pandora’s sketch';
       add(row,'a',fictionalName(item.name),'button').href=`./sketch.html?original=${item.id}`;
       if (item.latin) add(row,'i',item.latin);
-      const regrow=add(row,'button','Regrow · 1 moon seed');
+      const regrow=add(row,'button','Grow a variation');
       regrow.dataset.regrow=item.id;
       regrow.onclick=()=>{
         if (!moonSeed(state).available || !state.beds.includes(null)) return;
-        if (!confirm(`Grow a new variation of ✦ ${item.name}? This spends this cycle’s moon seed instead of creating a new species. Your free drawing stays saved.`)) return;
+        if (!confirm(`Grow a new variation of ✦ ${item.name}? This uses Pandora’s seed. Your current sketch stays saved.`)) return;
         if (regrowOriginal(item)) location.hash='garden';
         else regrow.textContent='Not saved · retry';
       };
