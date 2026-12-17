@@ -321,18 +321,20 @@ export function streetMap(root, api) {
   return {
     update(point, controlled=false) {
       if (Math.abs(point.lat) > maxLatitude) {clear(); return false;}
-      if (!fix || (awaitingPrecision && point.error<=40)) {
-        // Tester keeps its overview and group layout across GPS accuracy changes.
-        awaitingPrecision=!api.tester && point.error>40;
-        if (!zoomChosen) {
-          const resolution=156543*Math.cos(point.lat*Math.PI/180);
-          zoom=Math.max(10,Math.min(17,Math.floor(Math.log2(100*resolution/Math.max(1,point.error)))));
-        }
-      }
+      const entering=!fix || (awaitingPrecision && point.error<=40);
       manual=controlled;
       trail.set(point,manual);
       fix = point;
       root.hidden = false;
+      if (entering) {
+        // Tester keeps its overview and group layout across GPS accuracy changes.
+        awaitingPrecision=!api.tester && point.error>40;
+        if (!zoomChosen) {
+          const resolution=40075016.686/size*Math.cos(point.lat*Math.PI/180);
+          const level=Math.max(10,Math.min(17,Math.floor(Math.log2(100*resolution/Math.max(1,point.error)))));
+          zoom=trail.initialZoom(level,resolution);
+        }
+      }
       render();
       return true;
     },
