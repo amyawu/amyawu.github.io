@@ -47,7 +47,7 @@ export function architecture(kind,random,shape) {
   return {stems,tree,rosette,cactus};
 }
 
-export function paintBotanical(ctx,shape,t,colors,seedHead) {
+export function paintBotanical(ctx,shape,t,colors,seedHead,pendants) {
   const {kind,plan,lean,bend,leaves}=shape;
   const {ink,base,tip,wash}=colors;
   const {stems,tree,rosette,cactus}=plan;
@@ -65,6 +65,26 @@ export function paintBotanical(ctx,shape,t,colors,seedHead) {
   }
   function at(x,y,angle,s,paint) {
     ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(s,s);paint();ctx.restore();
+  }
+  // Keep hanging ink out of the cached stem. The attachment includes any
+  // branch tilt and scale, but gravity determines the hanging part's angle.
+  function suspend(x,y,angle,size,length,paint) {
+    if (!pendants) return at(x,y,angle,size,paint);
+    const m=ctx.getTransform(), anchor=m.transformPoint({x,y});
+    const scale=size*Math.hypot(m.a,m.b)/2;
+    const stroke=ctx.strokeStyle,width=ctx.lineWidth;
+    pendants.push({x:anchor.x/2,y:anchor.y/2,length:length*scale,
+      draw(target,turn) {
+        const source=ctx;
+        ctx=target;
+        ctx.save();
+        try {
+          ctx.lineWidth=width;ctx.strokeStyle=stroke;
+          ctx.rotate(angle+turn);ctx.scale(scale,scale);
+          paint();
+        } finally {ctx.restore();ctx=source;}
+      }
+    });
   }
   function blossom(stem,r) {
     ctx.strokeStyle=ink;
@@ -125,7 +145,7 @@ export function paintBotanical(ctx,shape,t,colors,seedHead) {
       const size=unit(open*1.8-u*.7)*f.scale*(1-.35*u);
       if (!size) return;
       path(`M${x} ${y}q${side*6} -2 ${side*7} 5`);
-      at(x+side*7,y+5,lily?0:-side*.61,size,()=>{
+      suspend(x+side*7,y+5,lily?0:-side*.61,size,lily?12:18,()=>{
         ctx.lineWidth=1.7;ctx.strokeStyle=ink;
         if (lily) path('M0 0C-6 0 -4 6 -7 10L-3 9L0 12L3 9L7 10C4 6 6 0 0 0Z',base);
         else {
@@ -151,6 +171,7 @@ export function paintBotanical(ctx,shape,t,colors,seedHead) {
     const h=stem.height;
     const open=unit((t-stem.opening)/(1-stem.opening));
     if (rosette) {
+      if (plan.cutting) path('M0 0V-31');
       const offset=i?(i%2?-1:1)*31:0;
       at(offset,i?-h:-31,tilt,1,()=>blossom(stem,size));continue;
     }
@@ -164,13 +185,15 @@ export function paintBotanical(ctx,shape,t,colors,seedHead) {
         ctx.save();ctx.lineWidth=1.5;ctx.strokeStyle=ink;
         for (const [j,p] of stem.whorls[0].slice(0,4).entries()) {
           const dx=(j-1.5)*size*.42, drop=(h-9)*p.reach*(.64+j*.11);
-          path(`M${x} ${-h}q${dx*1.6} -13 ${dx} ${drop}`);
-          if (plan.racemes) {
-            for (let k=1;k<=6;k++) {
-              const u=k/6;
-              oval(x+dx*u*(3.2-2.2*u),-h-26*u*(1-u)+drop*u*u,3-u,3.6-u,k%2?base:tip,p.skew);
-            }
-          } else oval(x+dx,drop-h,1.8,5,base,p.skew);
+          suspend(x,-h,0,1,drop,()=>{
+            path(`M0 0q${dx*1.6} -13 ${dx} ${drop}`);
+            if (plan.racemes) {
+              for (let k=1;k<=6;k++) {
+                const u=k/6;
+                oval(dx*u*(3.2-2.2*u),-26*u*(1-u)+drop*u*u,3-u,3.6-u,k%2?base:tip,p.skew);
+              }
+            } else oval(dx,drop,1.8,5,base,p.skew);
+          });
         }
         ctx.restore();
       } else if (kind==='cherry') {

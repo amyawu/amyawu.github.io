@@ -62,7 +62,11 @@ dialog details select {display:block;max-width:100%;width:100%;padding:8px;font:
 .room .interior {display:block;width:100%}
 .room .vase {position:absolute;transform:translateX(-50%);width:16%;min-width:44px;border:none;padding:0;background:none}
 .room .vase:hover,.garden-door:hover {outline:1px dashed;border-radius:12px}
-.rooms,.flower-picker {justify-content:center}
+.flower-picker {justify-content:center}
+.rooms,.cottage-tools {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:min(100%,340px);margin:12px auto}
+main>.rooms {margin:14px auto 10px}
+.rooms button,.cottage-tools button {padding-inline:6px}
+.cottage-tools [data-surprise] {grid-column:1/-1;justify-self:center;padding-inline:17px}
 
 /* The miniature is interactive only inside the decorating tray. */
 dialog:has(.craft) {width:min(540px,96vw);padding:28px 12px 12px;max-height:94svh}
@@ -116,15 +120,20 @@ html:has(dialog[open] [data-preview-site]) {background-image:var(--site-preview)
 .arrangement {display:block;position:relative;width:100%;aspect-ratio:1;margin:auto}
 .arrangement>span {position:absolute;inset:0 0 30%;transform-origin:50% 96%;display:grid;place-items:end center}
 .arrangement>span svg,.arrangement>span img {width:100%;height:100%;object-fit:contain;stroke-width:8}
-.arrangement>svg {position:absolute;inset:0;width:100%}
+.arrangement>span svg {overflow:visible}
+.arrangement>svg {position:absolute;inset:0;width:100%;z-index:1;pointer-events:none}
 .cut-sketch {width:100%;height:100%;mask-size:contain;mask-repeat:no-repeat;mask-position:center;background:linear-gradient(hsl(var(--hue) 68% 38%),hsl(var(--hue) 74% 47%) 42%,#326a43 68%)}
-.arrangement canvas {position:absolute;left:-25%;top:-51%;width:150%;height:auto;pointer-events:none}
+/* Match the canvas root (404/600) to the SVG pivot at 96% of the stem box. */
+.arrangement canvas {position:absolute;left:-25%;top:-48.286%;width:150%;height:auto;pointer-events:none}
 .arrangement > span {pointer-events:none}
 dialog .arrangement {width:min(200px,70%);margin-top:38px}
 .vase-stems .row {flex-wrap:wrap;gap:6px;padding-block:6px;border-bottom:1px dotted var(--pale)}
 .vase-stems .row span {min-width:110px}
-.flower-picker button {width:29%;padding:4px;overflow-wrap:anywhere;font-size:14px}
-.flower-picker img {display:block;background:white}
+dialog .flower-picker {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.flower-picker button {padding:6px 2px;overflow-wrap:anywhere;font-size:14px}
+.flower-picker :is(img,svg) {display:block;width:100%;aspect-ratio:10/7;object-fit:contain}
+.flower-picker svg {stroke-width:10}
+.flower-picker img {background:white}
 .pressed-petal {text-align:center;padding:12px;border:1px solid var(--pale);overflow-wrap:anywhere}
 .pressed-petal button {display:block;margin:auto;border:0;text-decoration:underline;text-underline-offset:4px;font-style:italic}
 .pressed-petal input {display:block;margin:8px auto;width:100%;border:none;border-bottom:1px dotted;border-radius:0;font-style:italic}

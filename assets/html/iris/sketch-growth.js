@@ -6,6 +6,7 @@ import {anatomyFor} from './anatomy.js';
 import {folklorePattern} from './heritage.js';
 import {architecture,formHue,leafy,paintBotanical} from './botanical.js';
 import {drawFibre,fibreFor} from './studio.js';
+import {lowerStem,shootWarp,rasterWarp,pendantSwing} from './cutting-motion.js';
 
 const clamp=(n,min=0,max=1)=>Math.max(min,Math.min(max,n));
 const tau=2*Math.PI;
@@ -305,14 +306,15 @@ export function pressedPalette(bed,name,color) {
   });
 }
 
-function paint(canvas,shape,growth,bed,color) {
+function paint(canvas,shape,growth,bed,color,padding=0,pendants) {
   const {kind,lean,bend,leaves,tiers,spread,angle,blades,heads,markings}=shape;
   const colors=bloomPaint(bed,shape,color);
   const {ink,base,tip,wash}=colors;
   const ctx=canvas.getContext('2d');
-  ctx.setTransform(canvas.width/196,0,0,canvas.height/140,0,0);
-  ctx.clearRect(0,0,196,140);
-  ctx.lineWidth=3.5;
+  const zoom=canvas.width/(196+2*padding);
+  ctx.setTransform(zoom,0,0,canvas.height/(140+2*padding),zoom*padding,zoom*padding);
+  ctx.clearRect(-padding,-padding,196+2*padding,140+2*padding);
+  ctx.lineWidth=padding?2.6:3.5;
   ctx.lineCap=ctx.lineJoin='round';
   // Mix back to paper and ink, not gray-filled petals, as the bloom wilts.
   ctx.strokeStyle=`hsl(138 ${34*color}% ${9+19*color}%)`;
@@ -324,7 +326,7 @@ function paint(canvas,shape,growth,bed,color) {
   };
   const t=clamp(growth/bloom), unfurl=clamp(growth/leaf);
   if (shape.plan) {
-    paintBotanical(ctx,shape,t,colors,bed.growth===bloom && bed.age>=6*24*3600000);
+    paintBotanical(ctx,shape,t,colors,bed.growth===bloom && bed.age>=6*24*3600000,pendants);
     return;
   }
   const height=20+(shape.height-20)*Math.sqrt(t), x=98+lean*t, y=122-height;
@@ -536,39 +538,86 @@ function studyShape(bed,name) {
 function cuttingShape(shape) {
   const {plan,heads}=shape;
   if (shape.drawing) return shape;
-  if (!plan) return heads?.length>1?{...shape,heads:heads.slice(-1)}:shape;
+  if (!plan) {
+    if (!heads || heads.length<2) return shape;
+    const head=heads.find(h=>!h.side)??heads[0];
+    return {...shape,heads:[{...head,side:0}]};
+  }
   if (plan.tree) {
     const stems=plan.stems.slice(0,3).map((s,i)=>({...s,
       x:shape.lean*.5+[0,-18,18][i],height:[86,67,56][i]+s.tilt*9,size:s.size*.83}));
     return {...shape,lean:shape.lean*.5,height:86,plan:{...plan,twig:true,stems}};
   }
   const stem=plan.stems.reduce((a,b)=>a.size>=b.size?a:b);
-  return {...shape,plan:{...plan,stems:[{...stem,x:0,height:plan.rosette?31:stem.height}]}};
+  return {...shape,plan:{...plan,cutting:true,stems:[{...stem,x:0,height:plan.rosette?31:stem.height}]}};
 }
-export async function drawCutting(canvas,bed,name,dx,dy,scale,color) {
+export async function drawCutting(canvas,bed,name,dx,dy,scale,color,bend=0) {
   const fibre=fibreFor(bed.study);
   const shape=fibre?{lean:0,height:95}:cuttingShape(await studyShape(bed,name));
   const flower=document.createElement('canvas');
-  flower.width=392;flower.height=280;
+  // Tall blooms can extend beyond the journal's 196 × 140 illustration.
+  // Keep their root fixed while reserving room above and beside the shoot.
+  const padding=fibre?0:32, rootX=98+padding, rootY=122+padding;
+  flower.width=392+4*padding;flower.height=280+4*padding;
+  const pendants=[];
   if (fibre) drawFibre(flower,bed,color,false,true);
-  else paint(flower,shape,bloom,bed,color);
+  else paint(flower,shape,bloom,bed,color,padding,pendants);
   const stems=shape.plan?.stems;
   const single=stems?.length===1?stems[0]:null;
   const x=single?.x ?? shape.lean, y=single?.height ?? shape.height;
   const tall=['lily','foxglove','lavender','tulip'].includes(shape.kind);
-  const size=Math.min(scale*(tall ? .78 : .9),Math.hypot(dx,dy)/Math.hypot(x,y));
-  const extra=Math.max(0,Math.hypot(dx,dy)-size*Math.hypot(x,y));
+  const reach=Math.hypot(dx,dy);
+  const size=Math.min(scale*(tall ? .78 : .9),reach*(bend ? .7 : 1)/Math.hypot(x,y));
+  const extra=Math.max(0,reach-size*Math.hypot(x,y));
   const ctx=canvas.getContext('2d');
-  ctx.setTransform(2,0,0,2,300,404);
-  // Extend along the vase slot, then compensate for the shoot's own lean.
-  ctx.rotate(Math.atan2(dx,dy));
-  ctx.translate(0,-extra);ctx.scale(size,size);
-  ctx.lineWidth=2.6;ctx.lineCap='round';ctx.strokeStyle=color?'#326342':'#171717';
-  if (color && shape.plan?.twig) ctx.strokeStyle='#76553b';
-  ctx.beginPath();ctx.moveTo(0,-2);ctx.lineTo(0,extra/size+3);ctx.stroke();
-  ctx.rotate(-Math.atan2(x,y));
-  ctx.drawImage(flower,-98,-122,196,140);
+  const lean=-Math.atan2(x,y), direction=Math.atan2(dx,dy);
+  let warpInk;
+  const warpFor=m=>shootWarp(m,rootX,rootY,Math.max(48,Math.hypot(x,y)),lean,direction+bend+(m.rotation??0));
+  function pose(motion) {
+    ctx.resetTransform();
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.setTransform(2,0,0,2,300,404);
+    ctx.rotate(direction);
+    const links=motion && lowerStem(extra,bend,motion);
+    const [tipX,tipY]=links?links.at(-1):[extra*Math.sin(bend)/2,-extra*(1+Math.cos(bend))/2];
+    ctx.lineWidth=2.6*size;ctx.lineCap='round';ctx.strokeStyle=color?'#326342':'#171717';
+    if (color && shape.plan?.twig) ctx.strokeStyle='#76553b';
+    ctx.beginPath();ctx.moveTo(0,3);
+    if (links) for (const point of links) ctx.lineTo(...point);
+    else ctx.quadraticCurveTo(0,-extra/2,tipX,tipY);
+    ctx.stroke();
+    ctx.translate(tipX,tipY);ctx.rotate(bend+lean);ctx.scale(size,size);
+    ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,-2);ctx.lineWidth=2.6;ctx.stroke();
+    const warp=motion && warpFor(motion);
+    if (motion) {
+      warpInk??=rasterWarp(flower);
+      ctx.drawImage(warpInk(warp),-rootX-24,-rootY-24);
+    } else ctx.drawImage(flower,-rootX,-rootY,flower.width/2,flower.height/2);
+    if (!pendants.length) return;
+    const rotation=motion?.rotation??(parseFloat(canvas.parentElement?.style.rotate)||0);
+    pendants.forEach((part,i)=>{
+      const [u,v]=warp ? warp(part.x,part.y) : [part.x,part.y];
+      ctx.save();ctx.translate(u-rootX,v-rootY);
+      part.draw(ctx,(motion?.swings?.[i]??0)-direction-bend-lean-rotation);
+      ctx.restore();
+    });
+  }
+  if (pendants.length) pose.prepare=poses=>{
+    // Simulate at the same fixed rate as the branch, even on slow devices.
+    const swing=pendants.map(p=>pendantSwing(p.length));
+    for (const m of poses) if (m) {
+      const warp=warpFor(m), outer=direction+m.rotation, a=outer+bend+lean;
+      const [tx,ty]=lowerStem(extra,bend,m).at(-1);
+      const base=(tx*Math.cos(outer)-ty*Math.sin(outer))/size;
+      m.swings=pendants.map((p,i)=>{
+        const [u,v]=warp(p.x,p.y);
+        return swing[i](base+(u-rootX)*Math.cos(a)-(v-rootY)*Math.sin(a));
+      });
+    }
+  };
+  pose(null);
   canvas.dataset.ready='true';
+  return pose;
 }
 
 export async function studyGenes(bed,name) {

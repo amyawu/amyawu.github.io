@@ -91,10 +91,29 @@ function find({id,habitat,kind,clock,region='general',evidence,canCollect}) {
     id==='i0' && !known().length ? 0 : base + Number(roll < 50+odds));
   const p = plants[i];
   const heading = clock ? `${clock.season} · ${clock.period} · Fictional` : `${zones[habitat]} · Fictional`;
-  dialog(`<p class="label">${heading}</p>${art(i)}<h2>What did you find?</h2><p>${p.clue}</p>
-    <div class="row">${[base,base+1].map(j => `<button class="choice" data-i="${j}">${art(j)}${fictionalName(plants[j].name)}</button>`).join('')}</div>
-    <p id="clue" role="status"></p><button id="reveal">Show me</button>`);
-  function collect() {
+  const title = region==='general' ? p.name : inspiration(region,i).title;
+  const saved = state.entries[i] && (region==='general' || state.entries[i].regions?.includes(region));
+  dialog(`<article class="panel"><small class="label">${heading}</small>${art(i)}
+    <h2>${fictionalName(title)}</h2><i>${p.latin}</i><p>${p.note}</p>
+    <p class="muted">${fieldNote(i)}</p><small>${fictionLegend}</small>
+    <div class="row" id="discovery-actions"><button id="collect-seed">Collect seed</button>
+      <button id="sketch-find">Sketch</button>
+      <button class="primary" id="save-find" ${saved?'disabled':''}>${saved?'Saved in journal':'Save to journal'}</button></div>
+    <p id="discovery-status" role="status"></p>${references(i,[region])}</article>`);
+  modal.scrollTop=0;
+  if (evidence) {
+    const a=document.createElement('a');
+    a.href=`https://www.inaturalist.org/observations/${evidence.id}`;
+    a.target='_blank'; a.rel='noreferrer';
+    a.textContent=`Local habitat inspiration: ${evidence.name} · iNaturalist ↗`;
+    content.querySelector('article').append(a);
+  }
+  $('#collect-seed').onclick=()=>record(true);
+  $('#save-find').onclick=()=>record(false);
+  $('#sketch-find').onclick=()=>{
+    if (record(true)) location.href=`./sketch.html?id=${i}`;
+  };
+  function record(collect) {
     if (claimed(id) || (canCollect && !canCollect())) {
       modal.close();
       notify('Collection unavailable. Check the marker and your travel status.');
@@ -102,36 +121,30 @@ function find({id,habitat,kind,clock,region='general',evidence,canCollect}) {
     }
     const existing=state.entries[i];
     const entry=state.entries[i]??={first:Date.now(),seeds:0,kept:0,note:''};
-    entry.seeds++;
+    if (collect) entry.seeds++;
     const previous=entry.regions;
     if (region!=='general' && !previous?.includes(region)) entry.regions=[...(previous||[]),region];
-    const reward=gather(state,id,save);
+    const reward=collect ? gather(state,id,save) : save();
+    const status=$('#discovery-status');
     if (!reward) {
-      entry.seeds--;
+      if (collect) entry.seeds--;
       if (!existing) delete state.entries[i];
       else if (previous) entry.regions=previous;else delete entry.regions;
-      $('#clue').textContent='Could not save. No reward spent. Try again.';
-      return;
+      status.textContent='Could not save. No reward spent. Try again.';
+      return false;
     }
-    const title = region==='general' ? p.name : inspiration(region,i).title;
-    dialog(`<p class="label">${icon('seed')} +1 seed · ${state.entries[i].seeds} in satchel · +1 regional seed${reward.bonus}</p>${art(i)}<h2>${fictionalName(title)}</h2><small>${fictionLegend}</small><p><i>${p.latin}</i></p><p>${p.note}</p>
-      <div class="row"><a class="button primary" href="#garden">Plant in garden</a>${sketch(i)}<button id="resume">Keep exploring</button></div>
-      <p>${fieldNote(i)}</p>${references(i,[region])}`);
-    if (evidence) {
-      const a=document.createElement('a');
-      a.href=`https://www.inaturalist.org/observations/${evidence.id}`;
-      a.target='_blank'; a.rel='noreferrer';
-      a.textContent=`Local habitat inspiration: ${evidence.name} · iNaturalist ↗`;
-      content.append(a);
+    if (!collect) {
+      $('#save-find').disabled=true;
+      $('#save-find').textContent='Saved in journal';
+      status.textContent='Saved without collecting a seed.';
+      return true;
     }
-    $('#resume').onclick = () => modal.close();
+    status.textContent=`+1 seed · ${entry.seeds} in satchel · +1 regional seed${reward.bonus}`;
+    $('#discovery-actions').innerHTML=`<a class="button primary" href="#garden">Plant in garden</a>${sketch(i)}<button id="resume">Keep exploring</button>`;
+    $('#resume').onclick=()=>modal.close();
+    $('#resume').focus();
+    return true;
   }
-  $('#reveal').onclick = collect;
-  content.querySelectorAll('.choice').forEach(b => b.onclick = () => {
-    const j = Number(b.dataset.i);
-    if (i === j) collect();
-    else $('#clue').textContent = `Look again. ${fictionalName(plants[j].name)}: ${plants[j].clue}`;
-  });
 }
 function home() {
   page.innerHTML = `<img class="frontispiece" src="./iris.svg" alt="An Iris lorikeet perched on a flowering iris stem, drawn in ink"><h1>IRIS<small>Identify, Record, Illustrate, Sow</small></h1>`;
