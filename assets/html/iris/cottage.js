@@ -2,14 +2,17 @@ import {state,save,vaseCapacity} from './save.js';
 import {drawCutting,pressedPalette} from './sketch-growth.js';
 import {growthForm,regional,regionalByKey} from './regional.js';
 import {ready as canCut,leaf,bloom,hour,pressTime,vaseLife,freshness} from './growth.js';
-import {washes,sketchHue,plantName,pressPetal,petalRange} from './herbarium.js';
+import {washes,sketchHue,plantName,plantLabel,pressPetal,petalRange} from './herbarium.js';
 import {art,plants} from './plants.js';
+import {isOriginal} from './moon.js';
+import {folklorePattern,inspiration} from './heritage.js';
 import {tintRoom,fibreFor,fibrePalette,fibreStems} from './studio.js';
 import {workshop} from './decorate.js';
 import {roomArt,ledges} from './cottage-art.js';
 
 const spots=['Living room · coffee table','Living room · sideboard','Office · bookshelf','Office · desk'];
 const flowerName=b=>regionalByKey.get(b.study)?.name??plantName(state,b);
+const flowerLabel=b=>regionalByKey.get(b.study)?.name??plantLabel(state,b);
 
 function randomBouquet(size,previous) {
   const total=regional.length+plants.length;
@@ -23,7 +26,8 @@ function randomBouquet(size,previous) {
   });
   return {flowers,signature:signature()};
 }
-const stem=b=>b.study?`<img src="${b.thumbnail}" alt="${typeof b.study==='string'?'Regional garden study':'Your sketch'}">`:art(b.i);
+const stem=b=>b.study?`<img src="${b.thumbnail}" alt="${regionalByKey.has(b.study)?'Regional garden study':'Plant study'}">`:
+  b.region?washedFlower(b.i,1,b.region):art(b.i);
 
 let washId=0;
 function cutStem(b) {
@@ -32,18 +36,23 @@ function cutStem(b) {
     const hue=sketchHue(b.study);
     return `<span class="cut-sketch" role="img" aria-label="${typeof b.study==='string'?'Regional garden study':'Your sketch'}" style="--hue:${hue};mask-image:url(${b.thumbnail})"></span>`;
   }
-  return washedFlower(b.i);
+  return washedFlower(b.i,1,b.region);
 }
 
-export function washedFlower(i,color=1) {
-  const [top,petals,split]=washes[i];
+export function washedFlower(i,color=1,region) {
+  const pattern=folklorePattern(region);
+  const [top,petals,motif]=pattern || washes[i];
+  const split=washes[i][2];
   const base=i===5?'#b33d19':'#356344';
   const id=`wash-${++washId}`;
   const plant=plants[i];
-  return `<svg viewBox="0 0 980 700" role="img" aria-label="${plant.name}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+  const title=pattern?inspiration(region,i).title:plant.name;
+  return `<svg viewBox="0 0 980 700" role="img" aria-label="${title}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
     <defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="${top}"/><stop offset="${split-8}%" stop-color="${petals}"/><stop offset="${split+8}%" stop-color="${base}"/></linearGradient></defs>
     ${color<1?`<path d="${plant.path}" stroke="currentColor" fill="none" opacity="${1-color}"/>`:''}
     <path d="${plant.path}" opacity="${color}" stroke="url(#${id})" fill="url(#${id})" fill-opacity=".48"/>
+    ${pattern?`<defs><pattern id="${id}-motif" width="64" height="48" patternUnits="userSpaceOnUse"><path d="${motif}" stroke="${top}" stroke-width="6" fill="none"/></pattern></defs>
+      <path d="${plant.path}" fill="url(#${id}-motif)" opacity="${.65*color}"/>`:''}
   </svg>`;
 }
 
@@ -59,7 +68,7 @@ function layout(flowers) {
   // Keep the saved order for the individual controls; only sort the display.
   const placed=Array(n);
   const ranked=flowers.map((flower,index)=>{
-    const kind=flower.study?growthForm(flowerName(flower)):'';
+    const kind=flower.study && !isOriginal(flower.study)?growthForm(flowerName(flower)):'';
     const priority=['fern','vine','willow'].includes(kind)?0:['lily','lavender','foxglove'].includes(kind)?2:1;
     return {flower,index,priority};
   }).sort((a,b)=>b.priority-a.priority);
@@ -89,7 +98,12 @@ export function cottage(page,dialog,notify) {
   const house=state.cottage??={style:'country',room:'living',vases:[null,null,null,null]};
   const modal=document.querySelector('dialog');
   const content=modal.querySelector('section');
-  function update() {save();modal.close();draw();}
+  function update(changes) {
+    const previous={...house};
+    Object.assign(house,changes);
+    if (!save()) {Object.assign(house,previous);return;}
+    modal.close();draw();
+  }
   function draw() {
     const offset=house.room==='living'?0:2;
     page.innerHTML=`<div class="row spread"><h1>My cottage</h1><div class="row"><button data-style="country" aria-pressed="${house.style==='country'}">Country</button><button data-style="modern" aria-pressed="${house.style==='modern'}">Modern</button></div></div>
@@ -103,16 +117,16 @@ export function cottage(page,dialog,notify) {
       vase.querySelector('.arrangement > svg path').dataset.surface=`vase${vase.dataset.slot}`;
     }
     tintRoom(page,state.studio?.surfaces,house.room);
-    const open=mode=>workshop(state,save,dialog,draw,flowerName,mode);
+    const open=mode=>workshop(state,save,dialog,draw,flowerLabel,mode);
     page.querySelector('[data-studio]').onclick=()=>open('maker');
     page.querySelector('[data-decorate]').onclick=()=>open('place');
     page.querySelector('[data-surprise]').onclick=surprise;
-    page.querySelectorAll('[data-style]').forEach(el=>el.onclick=()=>{house.style=el.dataset.style;update();});
-    page.querySelectorAll('[data-room]').forEach(el=>el.onclick=()=>{house.room=el.dataset.room;update();});
+    page.querySelectorAll('[data-style]').forEach(el=>el.onclick=()=>update({style:el.dataset.style}));
+    page.querySelectorAll('[data-room]').forEach(el=>el.onclick=()=>update({room:el.dataset.room}));
     page.querySelectorAll('[data-slot]').forEach(el=>{
       const index=Number(el.dataset.slot), flowers=house.vases[index];
       paintArrangement(el,flowers);
-      el.setAttribute('aria-label',`${spots[index]}: ${flowers?flowers.map(flowerName).join(', '):'Make bouquet'}`);
+      el.setAttribute('aria-label',`${spots[index]}: ${flowers?flowers.map(flowerLabel).join(', '):'Make bouquet'}`);
       el.onclick=()=>flowers?display(index):arrange(index);
     });
   }
@@ -122,7 +136,7 @@ export function cottage(page,dialog,notify) {
       <p role="status" data-recipe></p>
       <div class="row"><label>Cuttings <select data-size><option value="0">Random</option>${Array.from({length:vaseCapacity},(_,i)=>`<option>${i+1}</option>`).join('')}</select></label>
       <button data-reroll>Generate another</button></div>
-      <p class="muted">Preview only. Your garden and vases stay as they are.</p>`);
+      <p class="muted">✦ Fictional plant · Preview only. Your garden and vases stay as they are.</p>`);
     const size=content.querySelector('[data-size]');
     const preview=content.querySelector('[data-study-preview]');
     function generate() {
@@ -131,7 +145,7 @@ export function cottage(page,dialog,notify) {
       preview.innerHTML=arrangement(flowers,'surprise');
       paintArrangement(preview,flowers);
       const counts=new Map();
-      for (const name of flowers.map(flowerName)) counts.set(name,(counts.get(name)||0)+1);
+      for (const name of flowers.map(flowerLabel)) counts.set(name,(counts.get(name)||0)+1);
       content.querySelector('[data-recipe]').textContent=Array.from(counts,([name,n])=>`${n} × ${name}`).join(' · ');
     }
     size.onchange=generate;
@@ -140,12 +154,13 @@ export function cottage(page,dialog,notify) {
   }
   function display(index) {
     const vase=house.vases[index];
-    const living=vase.filter(b=>!['Dried','Drying'].includes(freshness(state,b)));
+    const alive=b=>!['Dried','Drying'].includes(freshness(state,b));
+    const living=vase.filter(alive);
     const refreshable=living.filter(b=>!b.refreshed);
     dialog(`<h2>${spots[index]}</h2>${arrangement(vase)}
       <p>${vase.length} / ${vaseCapacity} cuttings</p>
       ${vase.length<vaseCapacity?'<button data-add>Add cuttings</button>':''}<div class="vase-stems"></div>
-      <p class="muted">Press once per bloom for a journal print. Local flora give 6–10 dye petals, fictional blooms 3–5. Regional plants give up to 2 in total, including garden presses.</p>
+      <p class="muted">Press once per bloom for a journal print. Local flora give 6–10 dye petals, ✦ fictional blooms 3–5. Regional plants give up to 2 in total, including garden presses.</p>
       <div class="row">${refreshable.length && state.mode!=='evergreen'?`<button data-refresh ${!state.drops?'disabled':''}>Fresh water · 1 drop (+2 days)</button>`:''}
       ${living.length?'<button data-dry>Dry bouquet · 24 h</button>':''}<a href="#journal">Journal ↗</a></div>
       <small>Move or swap</small><div class="row">${spots.map((name,i)=>i===index?'':`<button data-place="${i}">${name}</button>`).join('')}</div>
@@ -159,20 +174,20 @@ export function cottage(page,dialog,notify) {
       const stage=freshness(state,b);
       const left=Math.ceil((vaseLife(state,b)-(b.cutAge||0)+(b.freshWater||0))/(24*hour));
       const timing=b.drying?` · ${Math.ceil(b.drying/hour)} h left`:stage==='Dried' || state.mode==='evergreen'?'':` · ${left} d left`;
-      name.textContent=`${flowerName(b)} · ${stage}${timing}`;
+      name.textContent=`${flowerLabel(b)} · ${stage}${timing}`;
       button.textContent=b.pressed?'In journal':petalRange(b,state)[1]?'Press petal':'Journal print only';
       button.disabled=!!b.pressed;
       button.onclick=()=>{
         const drying=stage==='Dried'?0:b.drying||pressTime;
         const fibre=fibreFor(b.study);
-        const palette=fibre ? fibrePalette(b.study) : b.study && b.at!==undefined ? pressedPalette(b,flowerName(b),1) : undefined;
+        const palette=fibre ? fibrePalette(b.study) : b.region || (b.study && b.at!==undefined) ? pressedPalette(b,flowerName(b),1) : undefined;
         if (pressPetal(state,b,save,{drying,palette,yieldCount:fibre?fibreStems(b):undefined})) display(index);
       };
       const remove=document.createElement('button');
       remove.textContent='Remove';remove.dataset.remove=position;
-      remove.setAttribute('aria-label',`Remove ${flowerName(b)} · cutting ${position+1}`);
+      remove.setAttribute('aria-label',`Remove ${flowerLabel(b)} · cutting ${position+1}`);
       remove.onclick=()=>{
-        if (!confirm(`Remove ${flowerName(b)} from this vase?`)) return;
+        if (!confirm(`Remove ${flowerLabel(b)} from this vase?`)) return;
         const remaining=vase.filter((_,i)=>i!==position);
         house.vases[index]=remaining.length?remaining:null;
         if (!save()) {house.vases[index]=vase;return;}
@@ -181,26 +196,33 @@ export function cottage(page,dialog,notify) {
       };
       row.append(name,button,remove);content.querySelector('.vase-stems').append(row);
     }
+    function treat(changes,cost=0) {
+      if (state.cottage!==house || house.vases[index]!==vase) return;
+      const stems=vase.filter(b=>alive(b) && (!cost || !b.refreshed));
+      if (!stems.length || (cost && (!state.drops || state.mode==='evergreen'))) return display(index);
+      house.vases[index]=vase.map(b=>stems.includes(b)?{...b,...changes}:b);
+      if (cost) state.drops-=cost;
+      if (!save()) {
+        house.vases[index]=vase;
+        if (cost) state.drops+=cost;
+        return;
+      }
+      display(index);
+    }
     const refresh=content.querySelector('[data-refresh]');
-    if (refresh) refresh.onclick=()=>{
-      if (!state.drops) return;
-      state.drops--;
-      for (const b of refreshable) {b.freshWater=48*hour;b.refreshed=true;}
-      save();display(index);
-    };
+    if (refresh) refresh.onclick=()=>treat({freshWater:48*hour,refreshed:true},1);
     const dry=content.querySelector('[data-dry]');
-    if (dry) dry.onclick=()=>{
-      for (const b of living) b.drying=pressTime;
-      save();display(index);
-    };
+    if (dry) dry.onclick=()=>treat({drying:pressTime});
     content.querySelectorAll('[data-place]').forEach(el=>el.onclick=()=>{
       const to=Number(el.dataset.place);
-      [house.vases[index],house.vases[to]]=[house.vases[to],house.vases[index]];
-      house.room=to<2?'living':'office';update();
+      const vases=house.vases.slice();
+      [vases[index],vases[to]]=[vases[to],vases[index]];
+      update({vases,room:to<2?'living':'office'});
     });
     content.querySelector('[data-clear]').onclick=()=>{
       if (!confirm('Discard this bouquet? The garden plants will keep growing.')) return;
-      house.vases[index]=null;update();
+      const vases=house.vases.slice();
+      vases[index]=null;update({vases});
     };
   }
   function arrange(index) {
@@ -229,7 +251,7 @@ export function cottage(page,dialog,notify) {
       const button=document.createElement('button');
       button.dataset.stem=state.beds.indexOf(bed);
       button.innerHTML=stem(bed);
-      button.append(flowerName(bed));
+      button.append(flowerLabel(bed));
       button.onclick=()=>{if (!chosen.delete(bed)) chosen.add(bed);refresh();};
       content.querySelector('.flower-picker').append(button);
     }
@@ -238,7 +260,7 @@ export function cottage(page,dialog,notify) {
       if (!flowers.length || flowers.length>capacity || previous!==house.vases[index] ||
           flowers.some(b=>!state.beds.includes(b) || !canCut(state,b))) return;
       const additions=flowers.map(b=>({record:b.record,pressed:b.pressed,...(b.study?
-        {study:b.study,thumbnail:b.thumbnail,variant:b.variant,at:b.at,age:b.age,growth:bloom}:{i:b.i})}));
+        {study:b.study,thumbnail:b.thumbnail,variant:b.variant,at:b.at,age:b.age,growth:bloom}:{i:b.i,region:b.region})}));
       house.vases[index]=existing.concat(additions);
       for (const bed of flowers) {bed.growth=leaf;state.lineage[bed.record-1].cuts++;}
       if (!save()) {

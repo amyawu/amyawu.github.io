@@ -8,12 +8,22 @@
 *{box-sizing:border-box}html{background-color:#fff}body{margin:0;color:#141414;font:17px Georgia,serif}main{width:min(94%,700px);margin:auto;padding:3vh 0}header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{border-bottom:1px solid;padding-bottom:12px;font:12px monospace;letter-spacing:.15em}h1{font:italic 34px Georgia;margin:18px 0 6px}p{margin:6px 0 14px}label,button,a{cursor:pointer;padding:10px 4px;color:inherit;font:inherit}input{accent-color:#111111}button{border:1px solid;border-radius:4px;padding:10px 16px;background:transparent}button:hover,button[aria-pressed=true],#award{background:#141414;color:white}canvas{display:block;width:100%;aspect-ratio:7/5;background:white;box-shadow:0 2px 8px #1f1f1f18;touch-action:none;cursor:crosshair;margin:10px 0}small{font:13px monospace}#message{font-style:italic}nav{justify-content:flex-start}a{margin-left:auto}
 header a{margin:0;display:flex;align-items:center;gap:6px}header img{filter:brightness(0)}canvas:focus-visible{outline:3px solid #606060;outline-offset:3px}small{display:block;line-height:1.5}#storage{color:#4d4d4d}
 #paper{position:relative}#reference{display:block;max-width:100%;max-height:26vh;margin:auto}#paper.tracing #reference{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain;opacity:.42;pointer-events:none}#paper.tracing canvas{position:relative;background:transparent}#plant{background:#141414;color:white}#plant:disabled{opacity:.5}#credit{overflow-wrap:anywhere}
-#sketch-options[hidden]{display:none}
+[hidden]{display:none!important}
+#moon-fields:not([hidden]){display:flex;gap:12px;flex-wrap:wrap}#moon-fields label{flex:1 1 150px;min-width:0;padding:3px 0}#moon-fields input{display:block;width:100%;font:inherit;padding:6px 1px;border:none;border-bottom:1px solid;background:transparent}#moon-latin{font-style:italic}#moon-date{margin-top:10px;text-wrap:balance}#species,#intro{overflow-wrap:anywhere}
 </style>
 <main>
 <header><a href="./#journal"><img src="./iris-icon.svg" width="22" height="22" alt="">← Back to journal</a><span id="plate"></span></header>
 <h1 id="species"></h1>
 <p id="intro"></p>
+<div id="moon-fields" hidden>
+  <label>Plant name<input id="moon-name" maxlength="48" placeholder="e.g. Moonlace" autocomplete="off"></label>
+  <label>Invented Latin name<input id="moon-latin" maxlength="72" placeholder="Optional" autocomplete="off"></label>
+</div>
+<small id="moon-date" hidden></small>
+<div id="conflict" hidden role="alert">
+  <p>Another tab saved a different drawing. This copy is paused. Save a PNG before choosing which draft to keep.</p>
+  <button id="latest">Load saved draft</button> <button id="replace">Keep this draft</button>
+</div>
 <nav id="sketch-options"><label><input type="checkbox" id="guide"> Tracing guide</label><label><input type="checkbox" id="bonus"> Extra rewards</label></nav>
 <div id="paper"><canvas width="980" height="700" tabindex="0" aria-label="Sketch paper" aria-describedby="controls"></canvas></div>
 <small id="credit"></small>

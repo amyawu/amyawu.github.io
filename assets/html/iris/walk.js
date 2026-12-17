@@ -1,27 +1,20 @@
 import { streetMap } from './street-map.js';
+import { fictionalSpots } from './live-trail.js';
+import { plants, fictionalName } from './plants.js';
 import { fieldGuide } from './field-guide.js';
 import {metres,reportedArea} from './flora.js';
 import { icon } from './illustrations.js';
-import { floraFeed } from './flora-feed.js';
+import { floraFeed, localOnlyEnabled } from './flora-feed.js';
 import {setRegionalArea} from './regional.js';
 import { listening } from './listening.js';
 
 const habitats = ['Meadow', 'Pond', 'Grove'];
-const radians = Math.PI / 180;
 
-function distance(a, b) {
-  const lat = (a.lat - b.lat) * radians;
-  const lon = (a.lon - b.lon) * radians;
-  const x = Math.sin(lat / 2), y = Math.sin(lon / 2);
-  const h = x * x + Math.cos(a.lat * radians) * Math.cos(b.lat * radians) * y * y;
-  return 12742000 * Math.asin(Math.sqrt(Math.min(1, h)));
-}
-
-// Daily slots, not hashes of GPS cells: even a small search area stays private.
-function specimen(day, slot, habitat) {
+// Preserve the existing practice-bed cooldown IDs in Tester gardens.
+function practice(habitat) {
   let hash = 2166136261;
-  for (const ch of (slot.startsWith('bed')?slot:`${day}:${slot}`)) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619);
-  return { id: `w${(hash >>> 0).toString(36)}`, habitat: habitat ?? (hash >>> 0) % 3 };
+  for (const ch of `bed${habitat}`) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619);
+  return { id: `w${(hash >>> 0).toString(36)}`, habitat };
 }
 
 function sky(code) {
@@ -32,10 +25,18 @@ function sky(code) {
   throw new Error();
 }
 
-const onlyKey='irisexplorer.local-only.v1';
-export function localOnlyEnabled() {
-  try {return localStorage.getItem(onlyKey)==='on';} catch {return false;}
+// Keep safety across route changes and reloads without retaining a GPS fix.
+const travelKey='irisexplorer.travel-paused';
+let fast=false;
+try {fast=sessionStorage.getItem(travelKey)==='on';} catch { /* In-memory only. */ }
+function travel(paused) {
+  fast=paused;
+  try {
+    if (paused) sessionStorage.setItem(travelKey,'on');
+    else sessionStorage.removeItem(travelKey);
+  } catch { /* In-memory only. */ }
 }
+
 
 export function walk(root, api) {
   const {tester}=api;
@@ -48,7 +49,7 @@ export function walk(root, api) {
     .street-window .credits{position:absolute;bottom:0;right:0;background:white;padding:2px 6px;color:#111;font-size:13px}
     .street-window .you,.street-window .uncertainty{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);aspect-ratio:1;border-radius:50%}
     .street-window .you{width:18px;background:black;border:3px solid white;box-shadow:0 0 0 1px black;pointer-events:none;z-index:1}
-    .street-window .blips span{position:absolute;left:50%;top:50%;margin:-13px;width:26px;height:26px;border-radius:50%;border:1px solid;background:white;text-align:center;cursor:pointer}
+    .street-window .blips button{position:absolute;left:50%;top:50%;margin:-22px;width:44px;height:44px;padding:0;border-radius:50%;border:0;background:radial-gradient(circle,white 12px,black 13px,transparent 14px);color:black;cursor:pointer}
     .street-window #inspect{position:absolute;bottom:32px;right:10px}
     .street-window .stick{bottom:30px}
     .iris-walk button[aria-pressed=true]{background:var(--ink);color:white}
@@ -62,15 +63,16 @@ export function walk(root, api) {
     .iris-walk a{margin:0;padding:0}
   </style>
   <h2>Wander${tester?' · Tester':''}</h2>
-    ${tester?'':'<p class="muted">Enable local flora and start a walk. Tap a blip within 100 m or follow the petals and listen. Stay on public paths.</p>'}
+    ${tester?'':'<p class="muted">Start a walk. Tap a blip within 100 m or follow the petals and listen. Stay on public paths.</p>'}
   <p role="status"></p>
 
-  <div data-auto><label><input type="checkbox" data-only> ❀ Local flora only</label>
+  <div data-auto>
     <label><input type="checkbox" data-flora> Auto-discover flora</label>
+    <small data-local-mode hidden>Local flora only · Change in Settings</small>
     <details data-notice>
-      <summary>Maps & flora share your area and IP · Details</summary>
+      <summary>Live maps share your area and IP with OpenStreetMap and, when enabled, iNaturalist · Details</summary>
       <p>${tester?'Controls uses one location fix. ':''}Walk follows GPS until you stop or hide the page. OpenStreetMap receives your area and IP. Map tiles may be cached.</p>
-      <p>Either flora option shares your IP and map position rounded to 0.01° with iNaturalist and loads photos automatically. This browser remembers your choice.</p>
+      <p>Auto-discovery shares your IP and map position rounded to 0.01° with iNaturalist and loads photos automatically. This browser remembers your choice.</p>
       <p>Passenger mode collects quietly. ${tester?'Practice finds are fictional and need no GPS.':''}</p>
     </details>
   </div>
@@ -90,7 +92,7 @@ export function walk(root, api) {
     <div data-arrival hidden><span role="status"></span><button type="button" aria-label="Dismiss flora notice">×</button></div>
     <div data-map hidden></div>
     <details data-legend><summary>${tester?'Map key & nearby plants':'Map key'}</summary>
-      <p class="muted">♫ Each species chimes once per walk when you come within 65 m. Petals drift toward reports within 200 m. ${tester?'Follow petals to focus on one species.':''} Markers are rounded reports, not exact sightings. Keep volume low enough to hear your surroundings.</p>
+      <p class="muted">♫ Local species and ✦ fictional spots chime once per walk when you come within 65 m. Petals drift toward markers within 200 m. ${tester?'Follow petals to focus on one species.':''} Markers are rounded reports, not exact sightings. Keep volume low enough to hear your surroundings.</p>
       ${tester?'<p class="muted">Tap to move · WASD / arrows / stick · E or A to inspect</p>':''}
       <p class="muted">◎ Reported areas · ${tester?'Tap a blip to follow petals · ➤ off-screen · ❀ Groups ·':'Tap within 100 m ·'} <span data-fiction>✦ Fictional seeds ·</span> ○ Saved. Not exact sites.</p>
       <div data-records></div>
@@ -110,29 +112,54 @@ export function walk(root, api) {
   root.append(view);
   const get = selector => view.querySelector(selector);
   const start = get('[data-start]'), stopButton = get('[data-stop]');
-  const only=get('[data-only]');
+  let only=localOnlyEnabled();
   get('[data-demo]').hidden=!tester;
+  const safe=()=>!disposed && !fast && !document.hidden && !(session && passenger.checked);
+  const fresh=p=>!!p && (session?.manual || Math.abs(Date.now()-p.time)<=20000);
   function reachable(row) {
-    if (tester) return true;
     const point=session?.fix;
-    return !!point && !fast && !passenger.checked && !document.hidden &&
-      Math.abs(Date.now()-point.time)<=20000 && metres(point,reportedArea(row))<=100;
+    return safe() && (tester || (fresh(point) && metres(point,reportedArea(row))<=100));
   }
-  const guide = fieldGuide(get('[data-records]'),api.showFlora,tester,reachable,api.notify);
+  const currentPoint=()=>session?.fix ?? session?.area;
+  const guide = fieldGuide(get('[data-records]'),api.showFlora,tester,reachable,api.notify,currentPoint);
+  function spots(point) {
+    if (!session || !point || only) return [];
+    const last=session.centre;
+    if (!last || last.lat!==point.lat || last.lon!==point.lon) {
+      session.centre=point;
+      session.spots=fictionalSpots(point,api.seed);
+    }
+    return session.spots.filter(item=>!api.claimed(item.id));
+  }
+  function encounter({id,habitat,kind},point) {
+    return guide.encounter({id,habitat,kind},point,true);
+  }
   const map = streetMap(get('[data-map]'), {
-    ...api,guide,localOnly:()=>only.checked,
+    ...api,guide,spots,localOnly:()=>only,
     moved(p) {
       if (!session?.manual) return;
       session.fix=p;
+      checkWeather();
       feed.update();
       audio.update();
     },
-    find(item) {api.find(guide.encounter(item,session?.fix));}
+    find(item) {
+      const walk=session;
+      const canCollect=()=>safe() && !!walk && session===walk && !only &&
+        (tester || (fresh(walk.fix) && walk.fix.error<=40 && metres(walk.fix,item)<=100));
+      if (!canCollect()) {
+        api.notify('Wait for a fresh walking GPS fix to inspect this star.');
+        return;
+      }
+      api.find({...encounter(item,walk.fix),canCollect});
+    }
   });
   const manual = get('[data-manual]');
   const toggle = get('[data-flora]');
-  const feed = floraFeed(toggle,get('[data-search]'),guide,()=>
-    !disposed && !fast && !passenger.checked && session?.showMap ? session.fix ?? session.area : null);
+  const feed = floraFeed(toggle,get('[data-search]'),guide,()=>{
+    const point=currentPoint();
+    return safe() && session?.showMap && fresh(point) ? point : null;
+  });
   get('[data-enable]').onclick = () => toggle.click();
   const passenger = get('[data-passenger] input'), queue = get('[data-queue]');
   const weather = get('[data-weather]'), records = get('[data-records]');
@@ -144,35 +171,34 @@ export function walk(root, api) {
   release.textContent='Stop following';
   release.onclick=guide.untrack;
   get('[data-map]').prepend(preview,release);
+  let cooldowns=api.claims();
   records.addEventListener('flora-change',()=>{
+    cooldowns=api.claims();
+    feed.syncStatus();
     if (tester) guide.preview(preview);
     release.hidden=!guide.tracking;
     map.redraw();
     audio.update();
   });
-  only.checked=toggle.checked && localOnlyEnabled();
-  function changeMode() {
-    try {localStorage.setItem(onlyKey,only.checked?'on':'off');} catch { /* This visit only. */ }
-    if (only.checked && !toggle.checked) toggle.click();
-    if (session) session.candidate=null;
-    refresh();
-    map.redraw();
-  }
-  only.onchange=changeMode;
   toggle.addEventListener('change',()=>{
-    if (!toggle.checked) {only.checked=false;changeMode();}
+    if (!toggle.checked && only) {
+      only=false;
+      refresh();
+      map.redraw();
+      audio.update();
+    }
   });
-  const pending = new Map(), bag = [];
+  const bag = [];
   const beds = habitats.map((name, habitat) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.innerHTML = `${icon(name.toLowerCase())}<span></span>`;
-    button.onclick = () => identify(specimen(api.day, `bed${habitat}`, habitat));
+    button.onclick = () => {if (tester) identify(practice(habitat));};
     get('.beds').append(button);
     return button;
   });
-  let day = api.day, slot = 0, session = null, disposed = false;
-  let fast = false, slowSince = null, live = false;
+  let day = api.day, session = null, disposed = false;
+  let slowSince=null, snapshot=null, pending=null, weatherTimer, fixTimer;
   let message = '';
   const listen=get('[data-listen]');
   const audio=listening(listen,guide,()=>{
@@ -180,7 +206,9 @@ export function walk(root, api) {
     if (!point || document.hidden || fast || passenger.checked) return null;
     if (session.manual) return {lat:point.lat,lon:point.lon};
     return Math.abs(Date.now()-point.time)>20000 ? null : point;
-  },api.notify);
+  },api.notify,point=>spots(point).filter(row=>metres(point,row)<=150).map(row=>({
+    ...row,name:fictionalName(plants[row.kind].name),taxonId:`fiction:${row.kind}`,fictional:true
+  })));
   const awake=get('[data-awake]'), wakeButton=awake.querySelector('button');
   const wakeStatus=awake.querySelector('[role=status]');
   let lock=null, requesting=false;
@@ -220,7 +248,7 @@ export function walk(root, api) {
     if (disposed) return;
     if (day !== api.day) {
       day = api.day;
-      slot = 0;
+
       bag.length = 0;
     }
     const quiet = fast || (session && passenger.checked);
@@ -230,24 +258,29 @@ export function walk(root, api) {
     awake.hidden=!session || session.manual || !!quiet;
     if (quiet && lock) resetWake();
     if (!awake.hidden && wakeButton.hidden) wakeStatus.textContent='Screen wake lock unavailable.';
-    get('[data-daily]').hidden=!tester || only.checked;
-    get('[data-fiction]').hidden=only.checked;
-    get('[data-private]').hidden=only.checked;
-    if (only.checked && !session) passenger.checked=false;
+    get('[data-local-mode]').hidden=!only;
+    get('[data-daily]').hidden=!tester || only;
+    get('[data-fiction]').hidden=only;
+    get('[data-private]').hidden=only;
+    if (only && !session) passenger.checked=false;
     get('h2').hidden = !!session;
     get('[data-alternatives]').hidden = !!session;
     get('[data-auto]').hidden = !!quiet || !!(session && !session.showMap);
     get('[data-legend]').hidden = !session?.showMap;
     get('[data-sky]').closest('details').hidden = !session;
     if (session && stopButton.hidden) get('[data-notice]').open=false;
-    get('[data-passenger]').hidden = only.checked || !!session?.manual;
+    get('[data-passenger]').hidden = only || !!session?.manual;
     start.hidden = !!quiet && !!session;
         manual.hidden = !tester || start.hidden;
     manual.setAttribute('aria-pressed', !!session?.manual);
     start.setAttribute('aria-pressed', !!session?.showMap && !session.manual);
     manual.disabled = !!session?.manual || fast || passenger.checked;
     start.disabled = !!session?.showMap && !session.manual;
-    if (quiet) {map.clear();feed.pause();}
+    if (quiet) {
+      clearWeather();
+      document.querySelector('dialog[open]')?.close();
+      map.clear();feed.pause();
+    }
     stopButton.hidden = !session;
     const status = fast
       ? 'Travel detected. Play paused. Resume GPS if needed and stay still for a safe reading.'
@@ -257,19 +290,23 @@ export function walk(root, api) {
     if (banner.textContent !== status) banner.textContent = status;
     if (quiet) return;
     beds.forEach((button, i) => {
-      button.disabled = api.claimed(specimen(day, `bed${i}`, i).id);
+      button.disabled = api.claimed(practice(i).id);
       const label = habitats[i] + (button.disabled ? ' ✓' : '');
       if (button.lastElementChild.textContent !== label) button.lastElementChild.textContent = label;
     });
-    while (bag.length && api.claimed(bag[0].id)) bag.shift();
-    queue.hidden = only.checked || !bag.length;
+    for (let i=bag.length-1;i>=0;i--) if (api.claimed(bag[i].id)) bag.splice(i,1);
+    queue.hidden = only || !bag.length;
     if (bag.length) queue.querySelector('p').textContent = `${bag.length} waiting · ${habitats[bag[0].habitat]} next`;
-    get('[data-sky]').disabled = !session?.fix || pending.has(get('[data-sky]'));
+    get('[data-sky]').disabled = !fresh(session?.fix) || !!pending;
   }
 
   function identify(item) {
-    if (!item || disposed || document.hidden || fast || (session && passenger.checked)) return;
-    if (!api.claimed(item.id)) api.find(item.clock ? item : guide.encounter(item,session?.fix,true));
+    if (!item || !safe() || only) return;
+    // Satchel finds were earned earlier, including in passenger mode. No live GPS required.
+    if (!api.claimed(item.id)) {
+      const find=item.clock ? item : guide.encounter(item,session?.fix,true);
+      api.find({...find,canCollect:()=>safe() && !only});
+    }
     refresh();
   }
   queue.querySelector('button').onclick = () => identify(bag[0]);
@@ -289,15 +326,26 @@ export function walk(root, api) {
     const good = valid && p.error <= 40;
     const seconds = prev ? (timestamp - prev.time) / 1000 : 0;
     // A longer baseline catches travel when frequent fixes overlap and speed is absent.
-    const rate = a => a && good ? (distance(a, p) - a.error - p.error) * 1000 / (timestamp - a.time) : 0;
+    const rate = a => a && good ? (metres(a, p) - a.error - p.error) * 1000 / (timestamp - a.time) : 0;
     const speed = Math.max(rate(prev), rate(s.baseline));
     if (good && (!s.baseline || timestamp - s.baseline.time >= 12000)) s.baseline = p;
     if (coords.speed >= 5 || speed >= 5) {
-      fast = true;
+      if (!fast) travel(true);
       slowSince = null;
     }
+    clearTimeout(fixTimer);
+    fixTimer=setTimeout(()=>{
+      if (session!==s || fresh(p)) return;
+      s.fix=s.area=s.candidate=s.centre=s.spots=null;
+      slowSince=null;
+      clearWeather();
+      map.clear();feed.pause();audio.update();
+      message='Waiting for a fresh GPS fix…';
+      refresh();
+    },Math.max(0,timestamp+20001-Date.now()));
     if (!good) {
       slowSince = s.candidate = s.fix = null;
+      checkWeather();
       // Approximate fixes are useful for regional records, never for movement rewards.
       s.area = valid && p.error<=2000 ? p : null;
       if (s.area) feed.update(); else feed.pause();
@@ -312,8 +360,9 @@ export function walk(root, api) {
     if (fast) {
       if (!prev || seconds > 15 || speed > 1.5 || coords.speed > 1.5) slowSince = null;
       else if (slowSince === null) slowSince = timestamp;
-      else if (timestamp - slowSince >= 15000) fast = false;
+      else if (timestamp - slowSince >= 15000) travel(false);
     }
+    checkWeather();
     feed.update();
     audio.update();
     message = 'Following GPS';
@@ -321,33 +370,25 @@ export function walk(root, api) {
       message = 'GPS active · no map coverage at this latitude.';
     }
     refresh();
-    if (only.checked || (fast && !passenger.checked)) {
-      s.candidate = null;
+    // Hands-free modes queue the same marker, never an extra walking reward.
+    if (only || (!passenger.checked && (s.showMap || fast))) {
+      s.candidate=null;
       return;
     }
-    // Compare against accepted areas, never accumulate noisy step lengths.
-    if (s.areas.some(a => distance(a, p) < 150 + a.error + p.error)) {
-      s.candidate = null;
+    const item=spots(p).find(row=>metres(p,row)<=100 && !bag.some(entry=>entry.id===row.id));
+    if (!item || s.candidate?.id!==item.id || timestamp-s.candidate.time>20000) {
+      s.candidate=item ? {id:item.id,time:timestamp} : null;
       return;
     }
-    if (!s.candidate || distance(s.candidate, p) > (passenger.checked ? 500 : 70)) {
-      s.candidate = p;
-      return;
-    }
-    if (timestamp - s.candidate.time < 3000 || timestamp - s.awarded < 30000) return;
-    s.candidate = null;
-    s.areas.push(p);
-    s.awarded = timestamp;
-    // Use a coarse cell only to choose a fictional habitat; never save the cell.
-    const habitat = Math.abs(Math.floor(p.lat*100)*31 + Math.floor(p.lon*100)) % 3;
-    let item;
-    do { item = specimen(day, `walk${slot++}`, habitat); } while (api.claimed(item.id));
-    bag.push(guide.encounter(item,p));
+    if (timestamp-s.candidate.time<3000) return;
+    s.candidate=null;
+    bag.push(encounter(item,p));
     refresh();
     if (!passenger.checked && !fast) api.notify('A new specimen is waiting in your field satchel.');
   }
 
   function stop(text = 'Location stopped. Your satchel stays here until you leave.', switching=false) {
+    clearTimeout(fixTimer);
     audio.endWalk();
     resetWake();
     map.clear(!switching);
@@ -355,15 +396,11 @@ export function walk(root, api) {
     session = slowSince = null;
     if (old) {
       old.area = old.fix = old.baseline = old.candidate = null;
-      old.areas.length = 0;
+      old.centre=old.spots=null;
       if (old.watch != null) navigator.geolocation.clearWatch(old.watch);
     }
-    for (const controller of pending.values()) controller.abort();
-    pending.clear();
-    weather.textContent = '';
+    clearWeather();
     feed.pause();
-    if (live) api.weather(null);
-    live = false;
     message = text;
     refresh();
   }
@@ -375,7 +412,7 @@ export function walk(root, api) {
     if (disposed || fast || document.hidden) return;
     if (session) stop('',true);
     passenger.checked=false;
-    const s = session = {manual:true,showMap:true,areas:[]};
+    const s = session = {manual:true,showMap:true};
     const locate = p => {
       if (session!==s || document.hidden) return;
       if (!map.update({...p,error:0},true)) return stop('No coverage at this latitude. Try Kew Gardens.');
@@ -397,7 +434,7 @@ export function walk(root, api) {
   function begin(showMap) {
     if (disposed || document.hidden) return;
     if (session) stop('',true);
-    const s = session = { showMap, areas: [], lastTime: 0, awarded: 0 };
+    const s = session = { showMap, lastTime: 0 };
     message = 'Waiting for GPS…';
     refresh();
     try {
@@ -411,12 +448,28 @@ export function walk(root, api) {
   };
   stopButton.onclick = () => stop();
 
-  async function lookupWeather(button) {
-    if (!session?.fix || document.hidden || fast || passenger.checked || pending.has(button)) return;
+  const weatherLifetime=30*60*1000;
+  function clearWeather() {
+    pending?.controller.abort();
+    pending=null;
+    clearTimeout(weatherTimer);
+    if (snapshot) api.weather(null);
+    snapshot=null;
+    weather.textContent='';
+  }
+  function checkWeather() {
+    const source=pending?.origin ?? snapshot;
+    if (source && (!session?.fix || !safe() || Date.now()>=source.expires ||
+        metres(source,session.fix)>5000)) clearWeather();
+  }
+  async function lookupWeather() {
+    if (!fresh(session?.fix) || !safe() || pending) return;
+    clearWeather();
+    const origin={...session.fix,expires:Date.now()+weatherLifetime};
     const lat = session.fix.lat.toFixed(1), lon = session.fix.lon.toFixed(1);
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=weather_code`; 
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=weather_code`;
     const controller = new AbortController();
-    pending.set(button, controller);
+    pending={origin,controller};
     const timeout = setTimeout(() => controller.abort(), 12000);
     weather.textContent = 'Looking up…';
     refresh();
@@ -428,36 +481,47 @@ export function walk(root, api) {
         return response.json();
       }
       const data = await read(url);
-      if (pending.get(button) !== controller || controller.signal.aborted) return;
+      if (pending?.controller!==controller) return;
+      if (controller.signal.aborted || !fresh(session?.fix)) {
+        weather.textContent='Lookup expired. Wait for a fresh fix and retry.';
+        return;
+      }
+      if (!safe() || Date.now()>=origin.expires || metres(origin,session.fix)>5000) {
+        weather.textContent='Location changed. Retry for this area.';
+        return;
+      }
       const condition = sky(data.current.weather_code);
       weather.textContent = `Live snapshot: ${condition}`;
-      live = true;
+      snapshot=origin;
+      weatherTimer=setTimeout(clearWeather,origin.expires-Date.now());
       api.weather(condition);
     } catch {
-      if (pending.get(button) !== controller) return;
+      if (pending?.controller!==controller) return;
       weather.textContent = 'Lookup unavailable. You can retry or keep exploring offline.';
-      if (live) {
-        live = false;
-        api.weather(null);
-      }
     } finally {
       clearTimeout(timeout);
-      if (pending.get(button) === controller) {
-        pending.delete(button);
+      if (pending?.controller===controller) {
+        pending=null;
         refresh();
       }
     }
   }
-  get('[data-sky]').onclick = event => lookupWeather(event.currentTarget);
+  get('[data-sky]').onclick = lookupWeather;
   function hide() {
     if (!document.hidden || !session) return;
     stop(session.manual?'Exploration paused while hidden.':'GPS stopped while hidden. Start a walk to resume.');
   }
   function leave() { stop(); }
   function regrown(event) {
-    audio.regrown(event.detail);
+    audio.regrown([...guide.audioIds(event.detail),...event.detail]);
     guide.regrown();refresh();
   }
+  function syncGarden() {
+    const cleared=Object.keys(cooldowns || {}).filter(id=>!api.claimed(id));
+    audio.regrown([...guide.audioIds(cleared),...cleared]);
+    guide.regrown();refresh();
+  }
+  window.addEventListener('garden-return',syncGarden);
   window.addEventListener('iris-regrown',regrown);
   document.addEventListener('visibilitychange', hide);
   window.addEventListener('pagehide', leave);
@@ -468,6 +532,7 @@ export function walk(root, api) {
     document.removeEventListener('visibilitychange', hide);
     window.removeEventListener('pagehide', leave);
     window.removeEventListener('iris-regrown',regrown);
+    window.removeEventListener('garden-return',syncGarden);
     stop();
     map.destroy();
     view.remove();

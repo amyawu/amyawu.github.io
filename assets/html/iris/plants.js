@@ -1,5 +1,9 @@
 import {gardenKey} from './profile.js';
 
+// Match Wander’s fictional seed marker without changing stored names or artwork keys.
+export const fictionalName=name=>`✦ ${name}`;
+export const fictionLegend='✦ Fictional plant · Some varieties are inspired by local culture.';
+
 // Plate coordinates are also the sketchbook's native ink coordinates.
 // Rotate relative petal studies into absolute points so Canvas needs no SVG transforms.
 function whorl(x, y, count, petal, phase = 0) {

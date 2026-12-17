@@ -1,4 +1,5 @@
 import {gardenKey} from './profile.js';
+import {isOriginal} from './moon.js';
 
 export const hour=3600000;
 export const bloom=48*hour;
@@ -25,6 +26,7 @@ const local=new Map([
 ]);
 export function care(world,bed) {
   if (!bed.study) return fictional[bed.i];
+  if (isOriginal(bed.study)) return general;
   return local.get(world.studies.find(s=>s.id===bed.study)?.name) || general;
 }
 export function condition(world,bed) {
@@ -56,8 +58,7 @@ export function bloomColor(world,bed) {
 export function bloomHours(bed) {
   return bed.study && bed.variant!==undefined ? 32+bed.variant%33 : 48;
 }
-const progress=(bed,ms)=>Math.round(ms*48/bloomHours(bed));
-const needsBoost=bed=>bed.growth+progress(bed,2*(bed.water||0))<bloom;
+const needsBoost=bed=>(bloom-bed.growth)*bloomHours(bed) > (bed.growthCarry||0)+96*(bed.water||0);
 export function localDay(date=new Date()) {
   return [date.getFullYear(),date.getMonth()+1,date.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
 }
@@ -99,7 +100,11 @@ export function freshness(world,stem) {
 function grow(world,bed,duration) {
   const extra=Math.min(bed.water||0,duration);
   const before=bed.growth;
-  bed.growth=Math.min(bloom,before+progress(bed,duration+extra));
+  // Keep the integer remainder so frequent visits cannot delay a bloom.
+  const hours=bloomHours(bed), units=(duration+extra)*48+(bed.growthCarry||0);
+  bed.growth=Math.min(bloom,before+Math.floor(units/hours));
+  if (bed.growth<bloom && units%hours) bed.growthCarry=units%hours;
+  else delete bed.growthCarry;
   if (before<bloom && bed.growth===bloom) delete bed.pressed;
   bed.water=bed.growth===bloom?0:(bed.water||0)-extra;
   const record=world.lineage?.[bed.record-1];
@@ -134,22 +139,25 @@ function advanceBeds(world,interval) {
     const {life,thirst,rest}=care(world,bed);
     const age=bed.age||0;
     bed.age=Math.min(life,age+interval);
-    if (bed.age===life) {bed.dead='age';continue;}
-    // Dormant roots rest for days 24–28 of each simulated perennial cycle.
-    const cycle=age%(28*day);
-    let active=interval;
-    if (rest && cycle+interval>=24*day) {
+    // A daily step can straddle a boundary. Credit the active portion on
+    // either side of rest, stopping growth at the start of fading.
+    const cycleStart=age-age%(28*day);
+    const sleep=cycleStart+24*day, wake=cycleStart+28*day;
+    let start=age, end=Math.min(bed.age,life-4*day);
+    if (rest && age>=sleep) {
+      start=wake;
       bed.dry=0;
-      active=Math.max(0,cycle+interval-28*day);
-      if (cycle+interval>=28*day) bed.growth=Math.min(leaf,bed.growth);
+      if (bed.age>=wake && bed.growth>=leaf) {bed.growth=leaf;delete bed.growthCarry;}
+    } else if (rest) end=Math.min(end,sleep);
+    if (end>start) {
+      const dry=bed.dry||0;
+      bed.dry=dry+(end-start);
+      // Growth pauses at the first sign of thirst; four further days allow rescue.
+      grow(world,bed,Math.min(end-start,Math.max(0,thirst-dry)));
+      if (bed.dry>=thirst+4*day) {bed.dead='drought';continue;}
     }
-    if (!active || bed.age>=life-4*day) continue;
-    const dry=bed.dry||0;
-    bed.dry=dry+active;
-    // Growth pauses at the first sign of thirst; four further days allow rescue.
-    const growing=Math.min(active,Math.max(0,thirst-dry));
-    grow(world,bed,growing);
-    if (bed.dry>=thirst+4*day) bed.dead='drought';
+    if (rest && age<sleep && bed.age>=sleep) bed.dry=0;
+    if (bed.age===life) bed.dead='age';
   }
 }
 
@@ -157,19 +165,25 @@ function advanceBeds(world,interval) {
 // Ignore short gaps so navigation, refresh and another visible tab don't earn time.
 export function gardenClock(world,save) {
   const key=gardenKey('last-visible');
-  let visible=false;
+  let visible=false, lastVisible=0;
+  const pending=[];
   function mark() {
     if (!visible) return;
-    try {localStorage.setItem(key,String(Date.now()));} catch { /* Storage unavailable. */ }
+    lastVisible=Date.now();
+    // Never acknowledge an interval in storage before its inventory is durable.
+    if (pending.length && !save()) return;
+    pending.length=0;
+    try {
+      localStorage.setItem(key,String(lastVisible));
+      lastVisible=0; // Only use the in-memory fallback when a write failed.
+    } catch { /* lastAdvanced still protects credited time. */ }
   }
   function leave() {mark();visible=false;}
-  function enter() {
-    if (visible || document.hidden) return;
-    visible=true;
-    let last;
-    try {last=Number(localStorage.getItem(key));} catch {return;}
-    const now=Date.now();
-    mark();
+  function heartbeat() {
+    try {return Number(localStorage.getItem(key));} catch {return null;}
+  }
+  function settle(now,previous) {
+    const last=Math.max(previous,world.lastAdvanced||0);
     // Old saves used wall-clock age. Preserve their progress once on upgrade.
     let changed=false;
     for (const bed of world.beds) if (bed && bed.growth===undefined) {
@@ -177,9 +191,31 @@ export function gardenClock(world,save) {
       if (now-bed.at>=600000) bed.growth=Math.max(leaf,bed.growth);
       changed=true;
     }
-    if (last>0 && now-last>=30000) {advance(world,now-last);changed=true;}
-    if (changed && save()) window.dispatchEvent(new Event('garden-return'));
+    if (last>0 && now-last>=30000) {
+      advance(world,now-last);
+      world.lastAdvanced=now;
+      changed=true;
+    }
+    if (changed) pending.push({beds:world.beds,now,previous:last});
+    return changed;
   }
+  function enter() {
+    if (visible || document.hidden) return;
+    visible=true;
+    const shared=heartbeat();
+    if (shared===null) return;
+    const changed=settle(Date.now(),Math.max(shared,lastVisible));
+    mark();
+    if (changed) window.dispatchEvent(new Event('garden-return'));
+  }
+  // save.js replaces the beds on a cross-tab load. Reconcile an outstanding
+  // return against that snapshot, never retry the displaced inventory.
+  window.addEventListener('garden-return',()=>{
+    if (!pending.length || pending[0].beds===world.beds) return;
+    const shared=heartbeat();
+    for (const {now,previous} of pending.splice(0)) settle(now,Math.max(shared,previous));
+    if (visible) mark();
+  });
   setInterval(mark,10000);
   document.addEventListener('visibilitychange',()=>document.hidden?leave():enter());
   window.addEventListener('pagehide',leave);

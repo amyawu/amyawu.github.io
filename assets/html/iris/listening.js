@@ -2,6 +2,7 @@ import {metres,reportedArea} from './flora.js';
 
 const windRange=150, chimeRange=65, fadeRange=22, arrivalRange=10;
 const species=row=>row.taxonId ?? row.name;
+const cue=row=>row.fictional ? row.id : species(row);
 
 // A repeatable pentatonic voice, independent of observation order and location.
 function voice(key) {
@@ -15,19 +16,19 @@ function voice(key) {
 }
 
 // Only use the rounded marker shown on the map, never the original observation.
-export function proximity(point,guide,found=new Set()) {
+export function proximity(point,guide,found=new Set(),fictional=()=>[]) {
   let distance=Infinity, windDistance=Infinity, target=null;
   const arrivals=[];
   const precise=(point?.error ?? 0)<=arrivalRange;
-  if (point) for (const row of guide.tracking?[guide.featured()]:guide.rows) {
+  if (point) for (const row of guide.tracking?[guide.featured()]:[...guide.rows,...fictional(point)]) {
     if (!row) continue;
-    const d=metres(point,reportedArea(row)), key=species(row);
+    const d=metres(point,reportedArea(row)), key=cue(row);
     windDistance=Math.min(windDistance,d);
     if (found.has(key)) continue;
     if (d<=arrivalRange && precise) {
       found.add(key);
       arrivals.push(row);
-    } else if (d<distance) {
+    } else if (d<distance && !(row.fictional && !target?.fictional && distance<=chimeRange)) {
       distance=d;
       target=row;
     }
@@ -90,7 +91,7 @@ export function soundscape(ctx,volume,heard=new Set(),showNames=true) {
       air.gain.setTargetAtTime(.22+.78*breezeLevel,now,1.6);
       wind=breezeLevel;
     }
-    const key=target && distance<=chimeRange ? species(target) : null;
+    const key=target && distance<=chimeRange ? cue(target) : null;
     // Give the previous voice its own fade; a new species must not revive its tail.
     if (key!==active) {
       bells?.gain.setTargetAtTime(0,now,point ? .34 : .08);
@@ -109,7 +110,7 @@ export function soundscape(ctx,volume,heard=new Set(),showNames=true) {
       }
       if (!heard.has(active)) {
         heard.add(active);
-        ring(active);
+        ring(species(target));
       }
     }
     if (!point) return 'Wind · waiting for GPS';
@@ -121,7 +122,7 @@ export function soundscape(ctx,volume,heard=new Set(),showNames=true) {
   return {update,setVolume};
 }
 
-export function listening(root,guide,currentPoint,notify) {
+export function listening(root,guide,currentPoint,notify,fictional) {
   const button=root.querySelector('button'), slider=root.querySelector('input');
   const status=root.querySelector('span');
   const Audio=window.AudioContext || window.webkitAudioContext;
@@ -136,7 +137,8 @@ export function listening(root,guide,currentPoint,notify) {
   function announce(rows) {
     dismiss();
     const names=rows.slice(0,2).map(row=>row.common || row.name).join(' · ');
-    notice.querySelector('span').textContent=`Reached ${names}${rows.length>2 ? ` + ${rows.length-2} more` : ''} · reported area`;
+    const label=rows.some(row=>row.fictional) ? '✦ fictional marker' : 'reported area';
+    notice.querySelector('span').textContent=`Reached ${names}${rows.length>2 ? ` + ${rows.length-2} more` : ''} · ${label}`;
     notice.hidden=false;
     notice.getAnimations().forEach(animation=>animation.cancel());
     hideTimer=setTimeout(()=>{
@@ -150,7 +152,7 @@ export function listening(root,guide,currentPoint,notify) {
   slider.onkeydown=event=>{if (event.key.startsWith('Arrow')) event.stopPropagation();};
   function tick() {
     if (!mix) return;
-    const nearby=proximity(currentPoint(),guide,found);
+    const nearby=proximity(currentPoint(),guide,found,fictional);
     const text=mix.update(nearby);
     if (nearby.arrivals.length) announce(nearby.arrivals);
     if (text!==status.textContent) status.textContent=text;
@@ -183,6 +185,7 @@ export function listening(root,guide,currentPoint,notify) {
   };
   return {stop,update:tick,endWalk(){stop();found.clear();heard.clear();},
     regrown(ids) {
+      for (const id of ids) if (id.startsWith('wf')) {found.delete(id);heard.delete(id);}
       for (const row of guide.rows) if (ids.includes(`l${row.id}`)) {
         found.delete(species(row));heard.delete(species(row));
       }

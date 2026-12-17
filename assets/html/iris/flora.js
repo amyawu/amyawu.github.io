@@ -12,6 +12,18 @@ export function reportedArea(row) {
   return {lat:Math.round(row.lat*1000)/1000,lon:Math.round(row.lon*1000)/1000};
 }
 
+// Stable across observation replacements. Hash the public map cell, never the walker.
+function spotKey(row) {
+  const {lat,lon}=reportedArea(row);
+  const {taxon}=row.record;
+  const species=positiveId(taxon.id) ? taxon.id : text(taxon.name);
+  let hash=14695981039346656037n;
+  for (const ch of `${species}:${lat}:${lon}`) {
+    hash=BigInt.asUintN(64,(hash ^ BigInt(ch.codePointAt(0)))*1099511628211n);
+  }
+  return 'ls'+hash.toString(16).padStart(16,'0');
+}
+
 export function metres(a, b) {
   const x = Math.sin((a.lat - b.lat) * radians / 2);
   const y = Math.sin((a.lon - b.lon) * radians / 2);
@@ -140,6 +152,8 @@ function photoReference(rows) {
 function describe(rows, current) {
   rows.sort((a, b) => a.distance - b.distance || a.record.id - b.record.id);
   const {record, date, distance, lat, lon} = rows[0];
+  const spot=spotKey(rows[0]);
+  const legacy=rows.filter(row=>spotKey(row)===spot).map(row=>`l${row.record.id}`);
   const name = text(record.taxon.name);
   const [affinity, habitat] = habitats.get(name) ?? [null, ''];
   const habitatUrl = habitat ? `https://plants.ces.ncsu.edu/plants/${name.toLowerCase().replaceAll(' ', '-')}/` : '';
@@ -172,7 +186,7 @@ function describe(rows, current) {
   const mean = [...days.values()].reduce((sum, value) => sum + value, 0) / days.size;
   const score = mean + Math.log2(1 + days.size) + 1 - distance / 5000;
   return {
-    name, common: text(record.taxon.preferred_common_name),
+    spot, legacy, name, common: text(record.taxon.preferred_common_name),
     taxonId: positiveId(record.taxon.id) ? record.taxon.id : null,
     id: record.id, credit: text(record.user?.login), date, summary: summary.join(' '),
     habitat, habitatUrl, affinity, distance, lat, lon, score, photo:photoReference(rows)

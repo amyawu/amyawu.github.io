@@ -16,7 +16,7 @@ export function streetMap(root, api) {
       </svg>
     </button>
     <div class="flora-prompt"><button type="button" data-enable>❀ Enable local flora</button><span data-search role="status"></span></div>
-    <div class="blips" aria-hidden="true"></div><div class="flora-cells"></div><div class="stick" aria-hidden="true" hidden><i></i></div>
+    <div class="blips"></div><div class="flora-cells"></div><div class="stick" aria-hidden="true" hidden><i></i></div>
     <svg class="petal-trail" aria-hidden="true" hidden></svg>
     <button class="flora-blip" hidden></button>
     <button class="primary" id="inspect">Inspect</button>
@@ -85,7 +85,8 @@ export function streetMap(root, api) {
   // Keep each stream mounted as the player moves so its stagger never restarts.
   function drawPetals(points,width,height) {
     const cx=width/2, cy=height/2, bearings=[], visible=new Set();
-    for (const {dx,dy,area} of points.sort((a,b)=>a.distance-b.distance)) {
+    points.sort((a,b)=>Number(a.fictional)-Number(b.fictional) || a.distance-b.distance);
+    for (const {dx,dy,area,fictional} of points) {
       const angle=Math.atan2(dy,dx);
       if (bearings.some(other=>Math.cos(angle-other)>.94)) continue;
       const scale=Math.min(1,(cx-24)/(Math.abs(dx)||1),(cy-(dy<0?82:98))/(Math.abs(dy)||1));
@@ -101,6 +102,7 @@ export function streetMap(root, api) {
         streams.set(key,stream);
         petals.append(stream);
       }
+      stream.toggleAttribute('data-fictional',fictional);
       stream.setAttribute('transform',`translate(${cx} ${cy}) rotate(${angle*180/Math.PI}) translate(${inset} 0)`);
       stream.style.setProperty('--travel',`${travel}px`);
       stream.style.setProperty('--curl',`${Math.min(10,travel*.12)}px`);
@@ -120,10 +122,10 @@ export function streetMap(root, api) {
     drawTarget(featured,target);
     const here=featured?[featured]:[];
     const nearby=[], directions=[];
-    function offerTrail(point) {
+    function offerTrail(point,fictional=false) {
       if (!manual && fix.error>40) return;
       const distance=metres(fix,point.area);
-      if (distance>10 && distance<=200) directions.push({...point,distance});
+      if (distance>10 && distance<=200) directions.push({...point,distance,fictional});
     }
     if (api.guide.tracking && target) offerTrail(target);
     const width=frame.clientWidth, height=frame.clientHeight;
@@ -169,6 +171,9 @@ export function streetMap(root, api) {
       const key=`${lat}/${lon}`;
       if (!groups.has(key)) groups.set(key,{lat,lon,rows:[]});
       groups.get(key).rows.push(row);
+    }
+    if (!api.guide.tracking) {
+      for (const spot of api.spots(fix)) offerTrail(project(spot,world),true);
     }
     drawPetals(directions,width,height);
     blip.onclick=()=>api.guide.reveal(here);
@@ -222,7 +227,7 @@ export function streetMap(root, api) {
       if (!visible.has(key)) {badge.remove();badges.delete(key);}
     }
   }
-  let zoomChosen=false;
+  let zoomChosen=false, awaitingPrecision=false;
   function fitLocalAreas() {
     if (!api.tester || zoomChosen || !api.localOnly() || api.guide.rows.length<3) return;
     const areas=new Map();
@@ -316,7 +321,14 @@ export function streetMap(root, api) {
   return {
     update(point, controlled=false) {
       if (Math.abs(point.lat) > maxLatitude) {clear(); return false;}
-      if (!fix) zoom = Math.max(10, Math.min(17, Math.floor(Math.log2(100 * 156543 * Math.cos(point.lat * Math.PI / 180) / Math.max(1,point.error)))));
+      if (!fix || (awaitingPrecision && point.error<=40)) {
+        // Tester keeps its overview and group layout across GPS accuracy changes.
+        awaitingPrecision=!api.tester && point.error>40;
+        if (!zoomChosen) {
+          const resolution=156543*Math.cos(point.lat*Math.PI/180);
+          zoom=Math.max(10,Math.min(17,Math.floor(Math.log2(100*resolution/Math.max(1,point.error)))));
+        }
+      }
       manual=controlled;
       trail.set(point,manual);
       fix = point;

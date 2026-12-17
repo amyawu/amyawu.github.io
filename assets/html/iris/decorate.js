@@ -45,7 +45,7 @@ function scene(group,world,surfaces) {
 
 export function workshop(world,save,dialog,draw,name,mode) {
   if (!world.studio) {studio(world);if (!save()) {delete world.studio;return;}}
-  const s=world.studio;
+  let s=world.studio;
   let group=world.cottage.room,target=defaults[group],size='normal',preview=true;
     const mix=[];
   function matchBottle(p) {
@@ -64,7 +64,9 @@ export function workshop(world,save,dialog,draw,name,mode) {
     const previous=structuredClone(s),counts=world.petals?.map(p=>p.loose);
     change();
     if (!save()) {
-      Object.assign(s,previous);world.petals?.forEach((p,i)=>p.loose=counts[i]);
+      // A first grind can introduce selected, which a shallow merge would leave behind.
+      world.studio=s=previous;
+      world.petals?.forEach((p,i)=>p.loose=counts[i]);
       render('Could not save. Materials returned.');return;
     }
     tintSite(world);draw();render(message,animated);
