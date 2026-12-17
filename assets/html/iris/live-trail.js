@@ -54,7 +54,7 @@ export function liveTrail(root, api, show) {
   const inspect = root.querySelector('#inspect');
   const markers = new Map();
   let point, manual, target, closest, scale, lastClaims;
-  let localCount=0, occupied=[];
+  let occupied=[];
   const offsets=[[0,0],[46,0],[-46,0],[0,46],[0,-46]];
 
   function inspectStar(item) {
@@ -86,14 +86,13 @@ export function liveTrail(root, api, show) {
       return;
     }
     const visible = new Set(), placed=[...occupied];
-    // F / (F + L) ≈ 45%. Never hide a reachable spot just to meet the quota.
-    const limit=localCount ? Math.round(localCount*9/11) : Infinity;
+
     closest = null;
     for (const item of api.spots(point)) {
       const {id}=item;
       const d=metres(point,item);
       if (!closest && d<=100) closest=item;
-      if (d>100 && visible.size>=limit) break;
+
       const position=placement(item,scale);
       if (!position) continue;
       // Fan coincident targets apart without moving their collection coordinates.
@@ -178,8 +177,8 @@ export function liveTrail(root, api, show) {
       while (level>10 && !spots.some(item=>placement(item,resolution/2**level))) level--;
       return level;
     },
-    render(metresPerPixel,count,obstacles) {
-      scale=metresPerPixel;localCount=count;occupied=obstacles;draw();
+    render(metresPerPixel,obstacles) {
+      scale=metresPerPixel;occupied=obstacles;draw();
       return markers.size;
     },
     clear() {

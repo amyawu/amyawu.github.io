@@ -228,7 +228,7 @@ export function streetMap(root, api) {
     for (const [key,badge] of badges) {
       if (!visible.has(key)) {badge.remove();badges.delete(key);}
     }
-    return {nearby,occupied};
+    return occupied;
   }
   let zoomChosen=false, awaitingPrecision=false;
   function fitLocalAreas() {
@@ -265,12 +265,11 @@ export function streetMap(root, api) {
     root.querySelector('.uncertainty').style.width = `${diameter}px`;
     root.querySelector('.uncertainty').hidden = manual;
     root.querySelector('.precision').textContent = manual ? 'Virtual position' : `GPS accuracy ±${Math.ceil(fix.error)} m`;
-    const {nearby,occupied}=drawRecords(count*size,left,top);
-    const locals=nearby.length+Number(!blip.hidden);
-    const stars=trail.render(metresPerPixel,locals,occupied);
-    // Fit a mixed sample before requesting tiles, then respect the player's zoom.
-    if (!zoomChosen && !api.localOnly() && locals && (manual || fix.error<=40)) {
-      if (stars*3<locals*2 && metresPerPixel<3.2 && zoom>10 && api.spots(fix).length) {
+    const occupied=drawRecords(count*size,left,top);
+    const stars=trail.render(metresPerPixel,occupied);
+    // Make room only if local markers blocked every star on entry.
+    if (!zoomChosen && !api.localOnly() && occupied.length>1 && (manual || fix.error<=40)) {
+      if (!stars && metresPerPixel<3.2 && zoom>10 && api.spots(fix).length) {
         zoom--;
         return render();
       }
