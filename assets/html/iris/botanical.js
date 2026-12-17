@@ -164,7 +164,12 @@ export function paintBotanical(ctx,shape,t,colors,seedHead) {
         for (const [j,p] of stem.whorls[0].slice(0,4).entries()) {
           const dx=(j-1.5)*size*.42, drop=(h-9)*p.reach*(.64+j*.11);
           path(`M${x} ${-h}q${dx*1.6} -13 ${dx} ${drop}`);
-          oval(x+dx,drop-h,1.8,5,leaf,p.skew);
+          if (plan.racemes) {
+            for (let k=1;k<=6;k++) {
+              const u=k/6;
+              oval(x+dx*u*(3.2-2.2*u),-h-26*u*(1-u)+drop*u*u,3-u,3.6-u,k%2?base:tip,p.skew);
+            }
+          } else oval(x+dx,drop-h,1.8,5,leaf,p.skew);
         }
         ctx.restore();
       } else if (kind==='cherry') {

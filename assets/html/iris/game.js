@@ -5,7 +5,7 @@ import {atlas} from './atlas.js';
 import {stage,bloom,bloomColor,bloomHours,hour,care,condition,ready,canWater,water,localDay} from './growth.js';
 import {cottage,washedFlower} from './cottage.js';
 import {drawStudy as paintStudy,pressedPalette,studyGenes,regionalThumbnail} from './sketch-growth.js';
-import {regional,regionalByKey,regionalNote,growthForm} from './regional.js';
+import {regional,regionalByKey,regionalNote,growthForm,regionalGroups,setRegionalArea} from './regional.js';
 import {register,archive,herbarium,pressPetal,petalRange} from './herbarium.js';
 import {fibreFor,fibreStems,drawFibre,fibreThumbnail,harvestFibre} from './studio.js';
 import {gather,resting,clearExpired} from './forage.js';
@@ -283,19 +283,48 @@ function regionalSeeds(index) {
   const shelf=document.createElement('details');
   shelf.innerHTML=`<summary>Regional garden · ${regional.length} studies</summary>
     <p class="muted">New gardens start with three single-use seeds. Choose any study. Find more seeds in Wander. These illustrations aren’t local sightings or claims of native range.</p>
-    <label>Plant and place <select></select></label><div></div><button>Plant study</button>`;
-  const select=shelf.querySelector('select');
-  for (const item of regional) select.add(new Option(`${item.name} · ${item.place}`,item.key));
+    <button data-locate-study>Use my location</button> <small role="status"></small>
+    <label>Plant and place <select></select></label><div></div><button data-sow-study>Plant study</button>`;
+  const select=shelf.querySelector('select'),plant=shelf.querySelector('[data-sow-study]');
+  const locate=shelf.querySelector('[data-locate-study]'),status=shelf.querySelector('small');
+  function populate() {
+    const groups=regionalGroups();
+    select.replaceChildren();
+    for (const [label,items] of groups) {
+      const group=document.createElement('optgroup');group.label=label;
+      for (const item of items) group.append(new Option(`${item.name} · ${item.place}`,item.key));
+      select.append(group);
+    }
+    locate.textContent=groups.length>1?'Refresh location':'Use my location';
+    status.textContent=groups.length>1?'Six closest traditions first, by approximate place.':'Optional · sort by place on this device.';
+    select.onchange();
+  }
+  locate.onclick=()=>{
+    locate.disabled=select.disabled=plant.disabled=true;
+    status.textContent='Finding your area…';
+    function finish(coords) {
+      if (!shelf.isConnected || !modal.open) return;
+      locate.disabled=select.disabled=false;
+      if (coords && setRegionalArea(coords)) populate();
+      else {
+        status.textContent='Location unavailable. You can still choose any study.';
+        select.onchange();
+      }
+    }
+    try {
+      navigator.geolocation.getCurrentPosition(p=>finish(p.coords),()=>finish(),{maximumAge:0,timeout:10000});
+    } catch {finish();}
+  };
   select.onchange=()=>{
     const item=state.studies?.find(s=>s.id===select.value);
     const saved=item?studySeeds(item):0;
     const count=state.regionalSeeds||0;
-    shelf.querySelector('button').disabled=!saved && !count;
+    plant.disabled=!saved && !count;
     shelf.querySelector('div').replaceChildren(regionalNote(regionalByKey.get(select.value)),
       saved?`${select.selectedOptions[0].text} seeds: ${saved} · Uses one`:count?`Regional seeds: ${count} · Uses one`:'Collect a seed in Wander to earn a regional seed.');
   };
-  select.onchange();
-  shelf.querySelector('button').onclick=()=>{
+  populate();
+  plant.onclick=()=>{
     const {key:id,name}=regionalByKey.get(select.value);
     const studies=state.studies??=[];
     let item=studies.find(s=>s.id===id);

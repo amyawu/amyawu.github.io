@@ -132,6 +132,10 @@ const fallback={lean:0,bend:4,leaves:[.28,.36],petals:Array.from({length:5},(_,i
 function generate(image,bed,name) {
   const variant=bed.variant ?? bed.at ?? 0;
   let seed=Math.imul(variant,2654435761)>>>0;
+  // Separate studies that share a drawing family without rerolling legacy plants.
+  if (regionalByKey.get(bed.study)?.form) {
+    for (const ch of bed.study) seed=Math.imul(seed^ch.charCodeAt(0),16777619)>>>0;
+  }
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   const kind=growthForm(name);
   const ink=(image && measure(image,variant,kind)) || fallback;
@@ -139,6 +143,7 @@ function generate(image,bed,name) {
   const leaves=ink.leaves.map(width=>clamp(width*(.65+random()*.7),.08,.58));
   const angle=(random()-.5)*.95, spread=.73+random()*.44;
   let petals=ink.petals;
+  if (bed.study==='trillium') petals=Array.from({length:3},(_,i)=>({...fallback.petals[i],angle:tau*i/3,width:.78}));
   if (kind==='sunflower' || kind==='iris') {
     const iris=kind==='iris', count=iris?6:13+Math.floor(random()*8);
     petals=Array.from({length:count},(_,i)=>({
@@ -151,7 +156,10 @@ function generate(image,bed,name) {
   const tiers=Array.from({length:4+Math.floor(random()*6)},()=>.68+random()*.55);
   const height=kind==='fern'||kind==='vine'?65+random()*23:56+random()*25;
   const plan=architecture(kind,random,{height,lean,bend});
-  if (plan) return {kind,height,lean,bend,leaves,plan};
+  if (plan) {
+    if (kind==='willow' && regionalByKey.get(bed.study)?.hue!==undefined) plan.racemes=true;
+    return {kind,height,lean,bend,leaves,plan};
+  }
   const count=1+Math.floor(random()*6), first=random()<.5?1:-1;
   const blades=Array.from({length:count},(_,i)=>({
     side:first*(i%2?-1:1), u:.12+.4*(i+random()*.45)/count,
@@ -176,12 +184,14 @@ function generate(image,bed,name) {
 
 function bloomPaint(bed,kind,color) {
   const seed=Math.imul(bed.variant ?? bed.at ?? 0,2246822519)>>>0;
-  const hue=(formHue(kind) ?? {sunflower:43,lavender:267,iris:257}[kind] ?? sketchHue(bed.study))+(seed%49-24);
+  const study=regionalByKey.get(bed.study);
+  const hue=study?.hue!==undefined ? study.hue+(seed%19-9) :
+    (formHue(kind) ?? {sunflower:43,lavender:267,iris:257}[kind] ?? sketchHue(bed.study))+(seed%49-24);
   const wash=(h,s,l)=>`hsl(${h} ${s*color}% ${100-(100-l)*color}%)`;
-  const foliage=leafy(kind);
+  const foliage=leafy(kind) && study?.hue===undefined;
   const ink=foliage?`hsl(138 ${34*color}% ${9+19*color}%)`:`hsl(${hue} ${50*color}% ${9+26*color}%)`;
-  const base=foliage?wash(122,32,78):wash(hue,55+(seed>>>8)%35,53+(seed>>>16)%22);
-  const tip=foliage || kind==='lavender'?base:wash(hue+(seed>>>24)%39-19,72,78+(seed>>>12)%16);
+  const base=study?.pale?wash(hue,39,94):foliage?wash(122,32,78):wash(hue,55+(seed>>>8)%35,53+(seed>>>16)%22);
+  const tip=study?.pale?wash(hue,30,99):foliage || kind==='lavender'?base:wash(hue+(seed>>>24)%39-19,72,78+(seed>>>12)%16);
   return {ink,base,tip,wash,bark:color?'#76553b':'#171717'};
 }
 
