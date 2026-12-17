@@ -49,7 +49,7 @@ export function walk(root, api) {
     .street-window .credits{position:absolute;bottom:0;right:0;background:white;padding:2px 6px;color:#111;font-size:13px}
     .street-window .you,.street-window .uncertainty{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);aspect-ratio:1;border-radius:50%}
     .street-window .you{width:18px;background:black;border:3px solid white;box-shadow:0 0 0 1px black;pointer-events:none;z-index:1}
-    .street-window .blips button{position:absolute;left:50%;top:50%;margin:-22px;width:44px;height:44px;padding:0;border-radius:50%;border:0;background:radial-gradient(circle,white 12px,black 13px,transparent 14px);color:black;cursor:pointer}
+    .street-window .blips button{position:absolute;left:50%;top:50%;margin:-22px;width:44px;height:44px;padding:0;border-radius:50%;border:0;background:radial-gradient(circle,white 14px,black 15px,white 16px,transparent 18px);font:24px/1 Georgia,serif;color:black;cursor:pointer}
     .street-window #inspect{position:absolute;bottom:32px;right:10px}
     .street-window .stick{bottom:30px}
     .iris-walk button[aria-pressed=true]{background:var(--ink);color:white}

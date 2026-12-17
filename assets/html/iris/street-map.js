@@ -186,7 +186,8 @@ export function streetMap(root, api) {
       groups.set(`${key}-outer`,{rows:outer,angle:group.angle});
       group.inner=true;
     }
-    const visible=new Set();
+    const visible=new Set(), occupied=[{x:width/2,y:height/2}];
+    if (featured) occupied.push({x:parseFloat(blip.style.left),y:parseFloat(blip.style.top)});
     for (const [key,group] of groups) {
       const {lat,lon,angle,rows,inner}=group;
       const local=group.x!==undefined;
@@ -203,6 +204,7 @@ export function streetMap(root, api) {
       }
       if (x<0 || y<0 || x>frame.clientWidth-40 || y>frame.clientHeight-40) continue;
       visible.add(key);
+      occupied.push({x:x+22,y:y+22});
       let badge=badges.get(key);
       if (!badge) {
         badge=document.createElement('button');
@@ -226,6 +228,7 @@ export function streetMap(root, api) {
     for (const [key,badge] of badges) {
       if (!visible.has(key)) {badge.remove();badges.delete(key);}
     }
+    return {nearby,occupied};
   }
   let zoomChosen=false, awaitingPrecision=false;
   function fitLocalAreas() {
@@ -262,8 +265,17 @@ export function streetMap(root, api) {
     root.querySelector('.uncertainty').style.width = `${diameter}px`;
     root.querySelector('.uncertainty').hidden = manual;
     root.querySelector('.precision').textContent = manual ? 'Virtual position' : `GPS accuracy ±${Math.ceil(fix.error)} m`;
-    trail.render(metresPerPixel);
-    drawRecords(count*size,left,top);
+    const {nearby,occupied}=drawRecords(count*size,left,top);
+    const locals=nearby.length+Number(!blip.hidden);
+    const stars=trail.render(metresPerPixel,locals,occupied);
+    // Fit a mixed sample before requesting tiles, then respect the player's zoom.
+    if (!zoomChosen && !api.localOnly() && locals && (manual || fix.error<=40)) {
+      if (stars*3<locals*2 && metresPerPixel<3.2 && zoom>10 && api.spots(fix).length) {
+        zoom--;
+        return render();
+      }
+      zoomChosen=true;
+    }
     out.disabled = zoom <= 10;
     into.disabled = zoom >= 19;
     const visible = new Set();
