@@ -1,6 +1,6 @@
 import {plants, sketchKey} from './plants.js';
 
-import {state as world, save, plantStudy} from './save.js';
+import {state as world, save, plantStudy, studySeeds, readDraft, unreadable} from './save.js';
 
 const params=new URLSearchParams(location.search);
 const study=world.studies?.find(item=>item.id===Number(params.get('flora')));
@@ -20,29 +20,44 @@ const key = sketchKey(id);
 const flower = study ? null : new Path2D(plant.path);
 byId('plate').textContent = study?'LOCAL FLORA':`SKETCHBOOK / 0${id+1}`;
 byId('species').textContent = plant.name;
-byId('intro').textContent = study?'Trace the photo or turn off the guide to draw below it.':`Draw freely or trace the specimen. ${plant.clue}`;
+const intro=byId('intro');
 document.title = `${plant.name} · IRIS`;
 byId('save').download = `${plant.name}.png`;
 const state = study || {strokes: [], rewards: false, guide: false, stamp: false};
 const plantButton=byId('plant');
-if (study) {
-  const {attribution,source,url,license}=study.photo;
+const credit=byId('credit');
+function creditLink(label,href) {
+  const a=document.createElement('a');
+  a.textContent=label;a.href=href;a.target='_blank';a.rel='noreferrer';credit.append(a);
+}
+function photoReference({attribution,source,url,license}) {
+  intro.textContent='Trace the photo or turn off the guide to draw below it.';
   const image=new Image();
   image.id='reference';
   image.alt=study.name;
   image.referrerPolicy='no-referrer';
   image.onerror=()=>{
     image.remove();guide.disabled=true;
-    byId('intro').textContent='Photo unavailable. You can still sketch freely.';
+    guide.checked=false;
+    byId('paper').classList.remove('tracing');
+    intro.textContent='Photo unavailable. You can still sketch freely.';
   };
   byId('paper').prepend(image);
   image.src=url;
-  const credit=byId('credit');
   credit.textContent=attribution+' · ';
   const path=license==='cc0'?'publicdomain/zero/1.0':`licenses/${license.slice(3)}/4.0`;
-  for (const [label,href] of [['Source ↗',`https://www.inaturalist.org/observations/${source}`],['License ↗',`https://creativecommons.org/${path}/`]]) {
-    const a=document.createElement('a');
-    a.textContent=label;a.href=href;a.target='_blank';a.rel='noreferrer';credit.append(a);
+  creditLink('Source ↗',`https://www.inaturalist.org/observations/${source}`);
+  creditLink('License ↗',`https://creativecommons.org/${path}/`);
+}
+let damagedDraft=false;
+if (study) {
+  if (study.photo) photoReference(study.photo);
+  else {
+    intro.textContent='Sketch this plant freehand. Add ink to plant your sketch in the garden.';
+    byId('sketch-options').hidden=true;
+    guide.disabled=true;
+    creditLink('Observation ↗',`https://www.inaturalist.org/observations/${study.id}`);
+    credit.append(` by ${study.credit || 'iNaturalist contributor'}`);
   }
   bonus.parentElement.hidden=true;
   plantButton.hidden=false;
@@ -51,7 +66,12 @@ if (study) {
     if (plantStudy(study)) location.href='./#garden';
   };
 } else {
-  try { Object.assign(state, JSON.parse(localStorage.getItem(key))); } catch { warn(); }
+  intro.textContent=`Draw freely or trace the specimen. ${plant.clue}`;
+  try { Object.assign(state, readDraft(JSON.parse(localStorage.getItem(key)))); }
+  catch {
+    damagedDraft=true;
+    byId('storage').textContent='Cannot read this draft. Saving paused. Download new ink as PNG and export a recovery copy in Settings.';
+  }
 }
 function warn() { byId('storage').textContent = 'Draft not saved. Download a PNG before leaving.'; }
 const preview = document.createElement('canvas');
@@ -66,9 +86,10 @@ function persist() {
   state.thumbnail = visible ? preview.toDataURL() : '';
   if (study) {
     settings();
-    if (save()) byId('storage').textContent=''; else warn();
+    save();
     return;
   }
+  if (unreadable || damagedDraft) return;
   try {
     localStorage.setItem(key, JSON.stringify(state));
     byId('storage').textContent = '';
@@ -233,7 +254,7 @@ byId('save').onclick = event => {
   ctx.drawImage(ink, 0, 0);
   event.currentTarget.href = output.toDataURL();
 };
-guide.checked = state.guide;
+guide.checked = !guide.disabled && state.guide;
 guide.onchange = () => { state.guide = guide.checked; display(); persist(); };
 
 // Compare ink only, never the visible tracing layer. A small mask allows a loose hand.
@@ -282,9 +303,10 @@ function coverage(source, target) {
 function settings() {
   if (study) {
     const full=!world.beds.includes(null);
-    plantButton.disabled=!full && !study.thumbnail;
+    const seeds=studySeeds(study);
+    plantButton.disabled=!full && (!study.thumbnail || !seeds);
     plantButton.textContent=full?'View garden':'Plant in garden';
-    message.textContent=full?'Garden full · free a plot to plant this sketch.':'Only your ink grows in the garden.';
+    message.textContent=!seeds?'No seeds left. Return to this marker after it regrows in 3–24 hours.':full?'Garden full · free a plot to plant this sketch.':`Seeds: ${seeds} · Planting uses one seed.`;
     return;
   }
   byId('award').hidden = !state.rewards || state.stamp;

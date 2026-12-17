@@ -181,5 +181,11 @@ export function listening(root,guide,currentPoint,notify) {
       stop();notify('Could not start audio. Tap Listen to retry.');
     }
   };
-  return {stop,update:tick,endWalk(){stop();found.clear();heard.clear();}};
+  return {stop,update:tick,endWalk(){stop();found.clear();heard.clear();},
+    regrown(ids) {
+      for (const row of guide.rows) if (ids.includes(`l${row.id}`)) {
+        found.delete(species(row));heard.delete(species(row));
+      }
+    }
+  };
 }

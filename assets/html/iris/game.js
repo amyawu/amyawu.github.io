@@ -1,11 +1,14 @@
 import {plants, art, thumbnail, sketchKey} from './plants.js';
-import {state, save, backup, restore, plantStudy} from './save.js';
+import {state, save, backup, restore, plantStudy, plantSeed, studySeeds, storageInfo} from './save.js';
+import {gardenId,gardenName,switchGarden} from './profile.js';
 import {atlas} from './atlas.js';
-import {stage,bloom,bloomColor,bloomHours,hour,care,condition,ready,canWater,water} from './growth.js';
+import {stage,bloom,bloomColor,bloomHours,hour,care,condition,ready,canWater,water,localDay} from './growth.js';
 import {cottage,washedFlower} from './cottage.js';
 import {drawStudy as paintStudy,pressedPalette,studyGenes,regionalThumbnail} from './sketch-growth.js';
 import {regional,regionalByKey,regionalNote,growthForm} from './regional.js';
-import {register,archive,recordSeed,herbarium,pressPetal} from './herbarium.js';
+import {register,archive,herbarium,pressPetal,petalRange} from './herbarium.js';
+import {fibreFor,fibreStems,drawFibre,fibreThumbnail,harvestFibre} from './studio.js';
+import {gather,resting,clearExpired} from './forage.js';
 import {walk, localOnlyEnabled} from './walk.js';
 
 import {bookmarks, references, fictionalStudy, fieldNote} from './field-guide.js';
@@ -18,6 +21,7 @@ const zones = ['Lark Meadow','Mirror Pond','Alder Grove'];
 const screens = {wander:'Wander', garden:'Garden', journal:'Journal', cottage:'Cottage', settings:'Settings'};
 const title='IRIS · Identify, Record, Illustrate, Sow';
 const names = Object.keys(screens);
+if (state.tester) $('.brand').append(' · Tester');
 $('nav').innerHTML = names.map(k => `<a href="#${k}">${icon(k)}<span>${screens[k]}</span></a>`).join('');
 $('nav a[href="#journal"]').insertAdjacentHTML('afterend',`<a class="quick-sketch" href="./sketch.html?id=0">${icon('sketch')}Sketch</a>`);
 let route, cleanup, map, live, toastTimer;
@@ -39,21 +43,41 @@ function hash(value) {
   for (const c of value) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   return h >>> 0;
 }
+// A new garden starts with regional seeds. From the following Monday, the
+// latest weekly gift waits for the next visit, without stockpiling missed weeks.
+function mondayGift() {
+  const date=new Date();
+  date.setDate(date.getDate()-(date.getDay()+6)%7);
+  const monday=localDay(date);
+  const previous=state.lastMonday;
+  if (previous>=monday) return;
+  state.lastMonday=monday;
+  if (!previous && (!state.day || state.day>=monday)) {
+    if (!save()) delete state.lastMonday;
+    return;
+  }
+  const i=hash(`monday:${monday}`)%plants.length;
+  const existing=state.entries[i];
+  const entry=state.entries[i]??={first:Date.now(),seeds:0,kept:0,note:''};
+  entry.seeds++;
+  if (save()) notify(`Monday gift · +1 ${plants[i].name} seed`);
+  else {
+    entry.seeds--;
+    if (!existing) delete state.entries[i];
+    if (previous) state.lastMonday=previous;else delete state.lastMonday;
+  }
+}
 function climate() {
   const date = new Date(), hour = date.getHours();
-  const day = [date.getFullYear(),date.getMonth()+1,date.getDate()].map(x => String(x).padStart(2,'0')).join('-');
+  const day = localDay(date);
   const season = ['Winter','Spring','Summer','Autumn'][(Math.floor((date.getMonth()+1)/3)+(state.south?2:0))%4];
   const weather = live || ['Clear','Mist','Clear','Rain'][hash(day+Math.floor(hour/4))%4];
   const night = hour < 6 || hour >= 19;
   return {day,season,weather,night,seed:hash(day),label:`${season} · ${night?'Night':'Day'} · ${weather} (${live?'live':'simulated'})`};
 }
 const known = () => Object.keys(state.entries).map(Number);
-function receive(i) {
-  const e = state.entries[i] ??= {first:Date.now(),seeds:0,kept:0,note:''};
-  e.seeds++;
-  save();
-}
-const claimed = id => state.claimed.includes(id);
+
+const claimed = id => resting(state,id);
 const sketch = i => `<a class="button" href="./sketch.html?id=${i}">Sketch</a>`;
 function find({id,habitat,clock,region='general',evidence}) {
   if (claimed(id) || modal.open) return;
@@ -69,12 +93,20 @@ function find({id,habitat,clock,region='general',evidence}) {
     <p id="clue" role="status"></p><button id="reveal">Show me</button>`);
   function collect() {
     if (claimed(id)) return;
-    state.claimed.push(id);
-    receive(i);
+
+    const existing=state.entries[i];
+    const entry=state.entries[i]??={first:Date.now(),seeds:0,kept:0,note:''};
+    entry.seeds++;
+    const reward=gather(state,id,save);
+    if (!reward) {
+      entry.seeds--;
+      if (!existing) delete state.entries[i];
+      return;
+    }
     const regions = state.entries[i].regions ??= [];
     if (region!=='general' && !regions.includes(region)) {regions.push(region); save();}
     const title = region==='general' ? p.name : inspiration(region,i).title;
-    dialog(`<p class="label">${icon('seed')} +1 seed · ${state.entries[i].seeds} in satchel</p>${art(i)}<h2>${title}</h2><p><i>${p.latin}</i></p><p>${p.note}</p>
+    dialog(`<p class="label">${icon('seed')} +1 seed · ${state.entries[i].seeds} in satchel · +1 regional seed${reward.bonus}</p>${art(i)}<h2>${title}</h2><p><i>${p.latin}</i></p><p>${p.note}</p>
       <div class="row"><a class="button primary" href="#garden">Plant in garden</a>${sketch(i)}<button id="resume">Keep exploring</button></div>
       <p>${fieldNote(i)}</p>${references(i,[region])}`);
     if (evidence) {
@@ -121,7 +153,7 @@ function wander() {
   let cleanupLive;
   if (!navigator.onLine) offline();
   else cleanupLive = walk(page, {
-    tester:!!state.tester,get day(){return state.day;},find,claimed,notify,offline,count:()=>state.claimed.length,
+    tester:!!state.tester,seed:state.seed,get day(){return state.day;},find,claimed,notify,offline,claims:()=>state.regrow,
         showFlora() {dialog('');return content;},
     weather:value=>{live=value;},
     controls(driver, pad) {
@@ -192,7 +224,8 @@ function geneClipboard(sheet,bed,name,record) {
     if (!sheet.open) return;
     sheet.ontoggle=null;
     const paper=sheet.querySelector('.gene-paper');
-    const genes=bed.study ? await studyGenes(bed,name) : {kind:'Fixed illustration'};
+    const fibre=fibreFor(bed.study);
+        const genes=fibre?{kind:fibre.cloth,seed:bed.variant,stems:fibreStems(bed)}:bed.study ? await studyGenes(bed,name) : {kind:'Fixed illustration'};
     const report={name,record:bed.record,generation:record.generation,parent:record.parent||null,
       bloomHours:bloomHours(bed),...genes};
     paper.innerHTML=`<strong></strong><dl></dl><details><summary>Raw traits</summary>
@@ -208,7 +241,8 @@ function geneClipboard(sheet,bed,name,record) {
     if (bed.study) line('Seed',genes.seed.toString(16).padStart(8,'0').toUpperCase());
     line('Lineage',`Gen ${record.generation}${record.parent?` · from #${record.parent}`:''}`);
     line('Bloom time',`${report.bloomHours} h unboosted`);
-    if (bed.study) {
+    if (fibre) line('Stems / petals',genes.stems);
+    else if (bed.study) {
       line('Stem height',`${genes.height.toFixed(1)} drawing units`);
       line('Lean / bend',`${genes.lean.toFixed(1)} / ${genes.bend.toFixed(1)}`);
       if (genes.blades) line('Leaves',genes.blades.length);
@@ -248,11 +282,18 @@ function geneClipboard(sheet,bed,name,record) {
 function regionalSeeds(index) {
   const shelf=document.createElement('details');
   shelf.innerHTML=`<summary>Regional garden · ${regional.length} studies</summary>
-    <p class="muted">Grow a cultural study from anywhere. These are illustrations, not local sightings or claims of native range.</p>
+    <p class="muted">New gardens start with three single-use seeds. Choose any study. Find more seeds in Wander. These illustrations aren’t local sightings or claims of native range.</p>
     <label>Plant and place <select></select></label><div></div><button>Plant study</button>`;
   const select=shelf.querySelector('select');
   for (const item of regional) select.add(new Option(`${item.name} · ${item.place}`,item.key));
-  select.onchange=()=>shelf.querySelector('div').replaceChildren(regionalNote(regionalByKey.get(select.value)));
+  select.onchange=()=>{
+    const item=state.studies?.find(s=>s.id===select.value);
+    const saved=item?studySeeds(item):0;
+    const count=state.regionalSeeds||0;
+    shelf.querySelector('button').disabled=!saved && !count;
+    shelf.querySelector('div').replaceChildren(regionalNote(regionalByKey.get(select.value)),
+      saved?`${select.selectedOptions[0].text} seeds: ${saved} · Uses one`:count?`Regional seeds: ${count} · Uses one`:'Collect a seed in Wander to earn a regional seed.');
+  };
   select.onchange();
   shelf.querySelector('button').onclick=()=>{
     const {key:id,name}=regionalByKey.get(select.value);
@@ -270,25 +311,24 @@ function plot(index) {
   const b = state.beds[index];
   if (!b) {
     const seeds = known().filter(i => state.entries[i].seeds);
-    dialog(`<p class="label">Plot 0${index+1}</p><h2>Seed satchel</h2><div class="row">${seeds.map(i => `<button data-seed="${i}">${plants[i].name} × ${state.entries[i].seeds}</button>`).join('') || '<p>Find a seed at a star on the map.</p><a class="button primary" href="#wander">Wander</a>'}</div>`);
+    const hint=state.regionalSeeds?'Choose a study below or find more seeds in Wander.':'Find seeds at stars or local flora markers.';
+    dialog(`<p class="label">Plot 0${index+1}</p><h2>Seed satchel</h2><div class="row">${seeds.map(i => `<button data-seed="${i}">${plants[i].name} × ${state.entries[i].seeds}</button>`).join('') || `<p>${hint} Each planting uses one seed.</p><a class="button primary" href="#wander">Wander</a>`}</div>`);
     regionalSeeds(index);
-    const studies=state.studies?.filter(item=>item.thumbnail && !regionalByKey.has(item.id)) || [];
+    const studies=state.studies?.filter(item=>(item.thumbnail || fibreFor(item.id)) && !regionalByKey.has(item.id) && studySeeds(item)) || [];
     if (studies.length) {
       if (!seeds.length) content.querySelector('.row').replaceChildren();
       for (const study of studies) {
         const button=document.createElement('button');
-        button.textContent=`✎ ${study.name}`;
-        button.onclick=()=>{if (plantStudy(study,index)) {modal.close();garden();}};
+        const fibre=fibreFor(study.id);
+        button.textContent=`${fibre?fibre.cloth:'✎'} ${study.name} × ${studySeeds(study)}`;
+        button.onclick=()=>{if (plantStudy(study,index,fibre?fibreThumbnail:undefined)) {modal.close();garden();}};
         content.querySelector('.row').append(button);
       }
     }
     content.querySelectorAll('[data-seed]').forEach(btn => btn.onclick = () => {
       const i = Number(btn.dataset.seed);
-      if (!state.entries[i].seeds || state.beds[index]) return;
-      state.entries[i].seeds--;
-      state.beds[index] = {i,at:Date.now(),harvest:'',growth:0};
-      register(state,state.beds[index],state.entries[i].parents?.shift());
-      save(); modal.close(); garden(); notify(`${plants[i].name} has sprouted.`);
+      if (!plantSeed(i,index)) return;
+      modal.close(); garden(); notify(`${plants[i].name} has sprouted.`);
     });
     return;
   }
@@ -303,24 +343,29 @@ function plot(index) {
     Fading:'Its natural cycle is ending. Water cannot reverse aging.',
     Dead:b.dead==='age'?'Its life cycle is complete.':'The roots dried out.'
   }[status];
-  const seedLeft=!study && b.growth===bloom && !b.harvest && (b.dead || status==='Fading');
+
   const watering=canWater(state,b);
   const color=bloomColor(state,b);
   const regionalPlant=regionalByKey.get(b.study);
-  const sketchLink=study && !regionalPlant?`<a class="button" href="./sketch.html?flora=${study.id}">Open sketch</a>`:'';
-  const actions=study ? `${sketchLink}${grown?`<button id="cutting" ${b.harvest===state.day?'disabled':''}>Save cutting</button>`:''}<button id="lift">Return to journal</button>` :
-    (grown ? `<button id="harvest" ${b.harvest===state.day?'disabled':''}>Collect seed</button><button id="keep">Keep in herbarium</button>` : '')+sketch(b.i);
+  const fibre=fibreFor(b.study);
+  const sketchLink=study && !regionalPlant && !fibre?`<a class="button" href="./sketch.html?flora=${study.id}">Open sketch</a>`:'';
+  const actions=study ? sketchLink : (grown ? `<button id="keep">Keep in herbarium</button>` : '')+sketch(b.i);
+  const canPress=()=>!fibre && !b.pressed && bloomColor(state,b)>0;
+  const [minPetals,maxPetals]=petalRange(b,state);
+  const yieldLabel=maxPetals===0?'journal only':maxPetals===1?'1 dye petal':`${minPetals}–${maxPetals} dye petals`;
+  const retireId=study?'lift':b.dead?'clear-bed':'retire';
   dialog(`${growing(b)}<h2></h2><p>${status||stages[stage(b)]} · Planted ${new Date(b.at).toLocaleDateString()}</p>
     <small>${profile.label} · #${b.record} · Generation ${record.generation}${record.parent?` · Parent #${record.parent}`:''}</small>
     <p class="muted">${note || (state.mode==='evergreen'?'Evergreen · no aging or thirst.':`Life cycle: ${profile.life/(24*hour)} garden days. Soil dries after ${profile.thirst/(24*hour)} days away.`)}</p>
-    ${grown?'<a class="button primary" href="#cottage">Make a bouquet</a>':''}
+    ${fibre?`<p>${fibre.cloth} · ${fibreStems(b)} stems</p>${grown?`<button id="harvest-fibre">Harvest ${fibreStems(b)} sheets + ${fibreStems(b)} petals</button><a class="button" href="#cottage">Cut for a vase instead</a>`:''}`:grown?'<a class="button primary" href="#cottage">Make a bouquet</a>':''}
     ${!status && !grown?`<p>${Math.floor(b.growth/bloom*100)}% grown · ${b.water?`2× for up to ${Math.ceil(b.water/hour)} h away`:`${bloomHours(b)} h away from sprout to bloom`}</p>`:''}
-    ${watering?`<button id="water" ${!state.drops?'disabled':''}>${icon('drop')} Water · ${state.drops||0} left</button>`:''}
+    ${watering?`<button id="water" ${!state.drops?'disabled':''}>${icon('drop')} Water · ${state.drops||0} left</button><small id="water-result" role="alert"></small>`:b.wateredOn===localDay()?'<p class="muted">Watered today · resets at local midnight.</p>':''}
     <div class="row">${actions}
-    ${color>0 && !b.pressed?'<button id="press-petal">Press petal</button>':''}
-    ${state.tester && study && !status && !grown ? '<button id="preview-bloom" aria-pressed="false">Preview bloom</button>' : ''}
-    ${seedLeft?'<button id="last-seed">Collect last seed</button>':''}
-    ${!study && b.dead?'<button id="press">Press remains</button><button id="clear-bed">Clear plot</button>':''}</div>
+    ${canPress()?`<button id="press-petal">Press petal · ${yieldLabel}</button>`:''}
+    ${state.tester && !status && !grown ? '<button id="preview-bloom" aria-pressed="false">Preview bloom</button>' : ''}
+
+    ${!study && b.dead?'<button id="press">Press remains</button>':''}
+    <button id="${retireId}" data-retire>${b.dead?'Clear plot':'Retire plant'}</button></div>
     ${state.tester?'<details class="gene-sheet"><summary>Gene clipboard</summary><div class="gene-paper">Reading traits…</div></details>':''}
     <p class="label">Move or swap with plot</p><div class="row">${state.beds.map((_,k) => `<button data-to="${k}" ${k===index?'disabled':''}>${k+1}</button>`).join('')}</div>`);
   const name=(study || plants[b.i]).name;
@@ -331,67 +376,131 @@ function plot(index) {
     note.innerHTML=`<summary>${regionalPlant?'Regional garden':'Related garden inspiration'} · ${story.place}</summary>`;
     note.append(regionalNote(story));content.append(note);
   }
+  if (fibre && grown) $('#harvest-fibre').onclick=()=>{
+    if (!harvestFibre(state,b,save)) return;
+    modal.close();garden();notify(`+${fibreStems(b)} ${fibre.cloth} · +${fibreStems(b)} petals · Cottage → Dye n' Stain`);
+  };
   if (state.tester) geneClipboard(content.querySelector('.gene-sheet'),b,name,record);
   const done = () => {save();modal.close();garden();};
   content.dataset.health=status;
+  const current=()=>modal.open && state.beds[index]===b;
+  function pressBloom(commit) {
+    if (!current() || !canPress()) return false;
+    const palette=pressedPalette(b,name,bloomColor(state,b));
+    return pressPetal(state,b,commit,{palette});
+  }
+  function notifyPrint() {
+    const n=state.petals.at(-1).loose;
+    notify(n?`Print preserved · +${n} ${n===1?'petal':'petals'} for Dye n' Stain.`:'Print preserved · regional petal limit reached.');
+  }
   const press=content.querySelector('#press-petal');
   if (press) press.onclick=()=>{
-    const palette=pressedPalette(b,(study||plants[b.i]).name,color);
-    if (!pressPetal(state,b,save,{palette})) return;
-    modal.close();garden();notify('Today’s color is preserved in your journal.');
+    if (!pressBloom(save)) return;
+    modal.close();garden();notifyPrint();
   };
-  if (study) {
-    const canvas=content.querySelector('.study-plant');
-    drawStudy(canvas,b,color);
-    const preview=content.querySelector('#preview-bloom');
-    if (preview) preview.onclick=()=>{
-      const show=preview.getAttribute('aria-pressed')==='false';
-      preview.setAttribute('aria-pressed',String(show));
-      preview.textContent=show?'Show current growth':'Preview bloom';
-      drawStudy(canvas,b,color,show);
-    };
+  const canvas=content.querySelector('.study-plant');
+  if (study) drawStudy(canvas,b,color);
+  const preview=content.querySelector('#preview-bloom');
+  if (preview) preview.onclick=()=>{
+    const show=preview.getAttribute('aria-pressed')==='false';
+    preview.setAttribute('aria-pressed',String(show));
+    preview.textContent=show?'Show current growth':'Preview bloom';
+    if (study) drawStudy(canvas,b,color,show);
+    else content.firstElementChild.outerHTML=show?washedFlower(b.i):growing(b);
+  };
+  if (watering) $('#water').onclick=()=>{
+    if (!current()) return;
+    if (!water(state,b,save)) {
+      $('#water-result').textContent='Watering not saved. No drop spent.';
+      return;
+    }
+    modal.close();garden();
+    notify(status?'The leaves lift again.':b.water?'Watered · faster growth on your next break.':'The soil is moist again.');
+  };
+
+  function confirmRemoval(keep) {
+    if (!current()) return;
+    const offer=canPress();
+    const action=keep?(b.dead?'Press remains':'Keep in herbarium'):b.dead?'Clear plot':'Retire plant';
+    dialog(`<p class="label">Plot ${index+1} · #${b.record}</p><h2></h2>
+      <p>This permanently removes this plant and frees the plot. ${b.dead?'There’s a 15% chance of finding one seed of this plant.':'No seed is returned.'} You can’t undo this.</p>
+      <p>${keep?'A specimen will be kept in your journal.':'Your journal and plant history stay intact.'}</p>
+      ${fibre && grown?'<p>Cancel and harvest first to collect sheets and petals.</p>':''}
+      <div class="row"><button id="cancel-retire">Cancel</button>
+      ${offer?`<button id="press-retire">${maxPetals?'Press petal':'Save print'} &amp; ${keep?'keep in herbarium':'retire'}</button>`:''}
+      <button id="confirm-retire">${action}${offer?' without a petal':''}</button></div>
+      <p role="alert"></p>`);
+    content.querySelector('h2').textContent=`${action}: ${name}?`;
+    $('#cancel-retire').onclick=()=>plot(index);
+    $('#confirm-retire').onclick=()=>finish(false);
+    if (offer) $('#press-retire').onclick=()=>finish(true);
+
+    // A planting gets one stable result, even after cancellation or a failed save.
+    const recovered=b.dead && hash(`seed:${b.record}:${b.at}`)%100<15;
+    const source=study||state.entries[b.i];
+    // pressPetal rolls back its print if this single combined save fails.
+    function commit() {
+      const seeds=source.seeds,parents=source.parents;
+      if (recovered) {
+        source.seeds=(study?studySeeds(source):seeds)+1;
+        source.parents=[...(parents||[]),b.record];
+      }
+      state.lineage[b.record-1]={...record};
+      archive(state,b,b.dead==='drought'?'Drought':b.dead?'Natural death':keep?'Pressed':study?'Returned':'Cleared');
+      if (keep) state.entries[b.i].kept++;
+      state.beds[index]=null;
+      if (save()) return true;
+      state.beds[index]=b;
+      if (recovered) {
+        if (seeds===undefined) delete source.seeds;else source.seeds=seeds;
+        if (parents===undefined) delete source.parents;else source.parents=parents;
+      }
+      if (keep) state.entries[b.i].kept--;
+      state.lineage[b.record-1]=record;
+      return false;
+    }
+    function finish(withPetal) {
+      if (!current()) return;
+      if (offer!==canPress()) return plot(index);
+      if (!(withPetal?pressBloom(commit):commit())) {
+        content.querySelector('[role=alert]').textContent='Could not save. Your plant is still in its plot.';
+        return;
+      }
+      modal.close();garden();
+      if (b.dead) notify(`${keep?'Remains pressed':'Plot cleared'} · ${recovered?`Found one ${name} seed`:'No seed found'}`);
+      else if (withPetal) notifyPrint();
+      else if (keep) notify('Pressed in your journal.');
+    }
   }
-  if (watering) $('#water').onclick=()=>{water(state,b);done();notify(status?'The leaves lift again.':b.water?'Watered · faster growth on your next break.':'The soil is moist again.');};
-  function harvest() {
-    b.harvest=state.day;
-    recordSeed(state,b);
-    if (!study) receive(b.i);
-    done();notify('The next planting will carry this lineage.');
-  }
-  function remove(ending) {
-    archive(state,b,b.dead==='drought'?'Drought':b.dead?'Natural death':ending);
-    state.beds[index]=null;done();
-  }
-  if (seedLeft) $('#last-seed').onclick=harvest;
-  if (!study && b.dead) {
-    $('#clear-bed').onclick=()=>remove('Cleared');
-    $('#press').onclick=()=>{state.entries[b.i].kept++;remove('Pressed');notify('Pressed in your journal.');};
-  }
+  $('[data-retire]').onclick=()=>confirmRemoval(false);
+  const keep=content.querySelector('#keep, #press');
+  if (keep) keep.onclick=()=>confirmRemoval(true);
   content.querySelectorAll('[data-to]').forEach(btn => btn.onclick = () => {
     const k = Number(btn.dataset.to);
     [state.beds[k],state.beds[index]] = [b,state.beds[k]];
     done();
   });
-  if (study) {
-    if (grown) $('#cutting').onclick=harvest;
-    $('#lift').onclick=()=>remove('Returned');
-  } else if (grown) {
-    $('#harvest').onclick=harvest;
-    $('#keep').onclick=()=>{state.entries[b.i].kept++;remove('Pressed');notify('Pressed in your journal.');};
-  }
+
 }
 function drawStudy(canvas,bed,color,preview=false) {
   const study=state.studies.find(item=>item.id===bed.study);
+  if (fibreFor(bed.study)) return drawFibre(canvas,bed,color,preview);
   return paintStudy(canvas,bed,color,preview,study.name);
 }
 
 function garden() {
   const stock = known().filter(i=>state.entries[i].seeds).map(i=>`${plants[i].name} × ${state.entries[i].seeds}`);
+  if (state.regionalSeeds) stock.push(`Regional × ${state.regionalSeeds}`);
+  for (const item of state.studies||[]) {
+    const count=studySeeds(item);
+    if (count) stock.push(`${item.name} × ${count}`);
+  }
   page.innerHTML = `<div class="row spread"><h1>My garden</h1><a class="button primary" href="#wander">${icon('wander')} Find seeds</a></div>
     <div class="row garden-links"><a class="button" href="#cottage">${icon('cottage')} Cottage</a><button id="rain">${icon('drop')} ${state.drops||0} / 9</button></div>
-    <div class="row stock">${icon('seed')}<span>${stock.join(' · ') || 'Empty satchel'}</span><small>+ Plant a seed</small></div>
-    <div class="beds">${state.beds.map((b,k) => `<button class="bed">${b ? growing(b) : emptyPlot(k)}</button>`).join('')}</div>`;
-  $('#rain').onclick=()=>dialog(`<h2>Rain jar · ${state.drops||0} / 9</h2><p>Leave the website or hide all its tabs. Sketches bloom in 32–64 hours away. Fictional seeds take 48 hours.</p><p>Collect a drop every 4 hours away. Water to revive thirsty plants or boost growth for 6 hours.</p><p>${modeNotes[state.mode||'gentle']}</p>`);
+    <div class="row stock">${icon('seed')}<span></span><small>+ Plant a seed · Random flower seed each Monday</small></div>
+    <div class="beds">${state.beds.map((b,k) => `<button class="bed" data-plot="${k}">${b ? growing(b) : emptyPlot(k)}</button>`).join('')}</div>`;
+  $('.stock span').textContent=stock.join(' · ') || 'Empty satchel';
+  $('#rain').onclick=()=>dialog(`<h2>Rain jar · ${state.drops||0} / 9</h2><p>Leave the website or hide all its tabs. Sketches bloom in 32–64 hours away. Fictional seeds take 48 hours.</p><p>Collect a drop every 4 hours away. Use one drop per plant per day to revive it or boost growth for 6 hours. The limit resets at local midnight.</p><p>${modeNotes[state.mode||'gentle']}</p>`);
   page.querySelectorAll('.bed').forEach((el,i) => {
     const b=state.beds[i];
     const name=b?.study ? state.studies.find(item=>item.id===b.study).name : b ? plants[b.i].name : 'Plant a seed';
@@ -433,21 +542,38 @@ const modeNotes={
   evergreen:'Living plants grow without thirst or aging. Bouquets stay as they are until you choose to dry them.'
 };
 function settings() {
-  page.innerHTML = `<h1>Settings</h1><section class="panel"><h3>Exploration mode</h3>
+  page.innerHTML = `<h1>Settings</h1><section class="panel"><h3>Exploration mode</h3><p>Play and Tester have separate gardens, sketches and backups. Switching reloads this tab. Older gardens are in Play.</p>
       <p><label><input type="radio" name="exploration" value="play" ${state.tester?'':'checked'}> Play</label><br>Walk with GPS. Follow petals and listen for chimes. Tap a blip within 100 m to discover it.</p>
-      <p><label><input type="radio" name="exploration" value="tester" ${state.tester?'checked':''}> Tester</label><br>Virtual controls, Kew Gardens, nearby plant names and ink bloom previews.</p></section>
+      <p><label><input type="radio" name="exploration" value="tester" ${state.tester?'checked':''}> Tester</label><br>Virtual controls, Kew Gardens, nearby plant names and full-colour bloom previews.</p></section>
       <section class="panel"><h3>Garden pace</h3>
     ${Object.entries(modeNotes).map(([mode,text])=>`<p><label><input type="radio" name="pace" value="${mode}" ${(state.mode||'gentle')===mode?'checked':''}> ${mode[0].toUpperCase()+mode.slice(1)}</label><br><span class="muted">${text}</span></p>`).join('')}
-    <small>Switch any time. This does not revive dead plants.</small></section><section class="panel"><h3>Field conditions</h3><p>${climate().label}</p><label><input type="checkbox" id="south" ${state.south?'checked':''}> Southern hemisphere seasons</label><p>New trails of seeds appear each day. Season, habitat, light and weather influence what you find. Wander never starts GPS automatically.</p></section>
-    <section class="panel"><h3>Local saves</h3><p>Use the same browser and address to return. Export your garden, notes and sketches before switching devices. No cloud sync. GPS is not part of your backup.</p><div class="row"><button id="export">Export backup</button><label>Import backup <input type="file" accept=".json" id="restore"></label></div></section>
+    <small>Switch any time. This does not revive dead plants.</small></section><section class="panel"><h3>Field conditions</h3><p>${climate().label}</p><label><input type="checkbox" id="south" ${state.south?'checked':''}> Southern hemisphere seasons</label><p>Each collected spot regrows independently after 3–24 hours. Season, habitat, light and weather influence what you find. Wander never starts GPS automatically.</p></section>
+    <section class="panel"><h3>${gardenName} backup</h3><p id="storage-info"></p><p>Saved only in this browser at this address. Private browsing, clearing site data or running out of space can lose progress. Export each garden separately before changing devices or browsers. Keep the JSON file somewhere safe; observation links may reveal your area.</p><div class="row"><button id="export">Export backup</button><label>Import backup <input type="file" accept=".json" id="restore"></label></div><small id="backup-result" role="status"></small></section>
     <section class="panel"><h3>Tester controls</h3>Wander with arrows, WASD, tap or left stick. E or A inspects. On a controller use D-pad to focus controls, A to select, B to go back, shoulders to change sections. In the sketchbook, tracing and rewards are separate and optional.</section>`;
   page.querySelectorAll('[name=pace]').forEach(input=>input.onchange=()=>{state.mode=input.value;save();});
   page.querySelectorAll('[name=exploration]').forEach(input=>input.onchange=()=>{
-    state.tester=input.value==='tester';save();
+    try {switchGarden(input.value);} catch {
+      $(`[name=exploration][value=${gardenId}]`).checked=true;
+      notify('Cannot switch gardens. Enable browser storage and try again.');
+    }
   });
   $('#south').onchange = e => {state.south=e.target.checked;save();render();};
-  $('#export').onclick = () => {try {backup();} catch {notify('Unable to export. Check browser storage.');}};
-  $('#restore').onchange = e => restore(e.target.files[0]).catch(()=>notify('Import failed. Check your file and available storage.'));
+  const info=$('#storage-info'),result=$('#backup-result');
+  info.textContent=storageInfo();
+  $('#export').onclick=()=>{
+    try {
+      result.textContent=backup()?'Check Downloads for the JSON file before clearing any data.':'Recovery copy only. Keep it for repair; it cannot be imported directly.';
+      info.textContent=storageInfo();
+    } catch {result.textContent='Unable to export. Check browser storage and download permissions.';}
+  };
+  $('#restore').onchange=async e=>{
+    const file=e.target.files[0];
+    if (!file) return;
+    try {await restore(file);} catch (error) {
+      result.textContent=error.message==='Wrong garden'?`This backup belongs to the other garden. Switch modes first. Older backups belong to Play.`:
+        'Import failed. Choose a valid IRIS backup under 12 MB and check available storage.';
+    } finally {e.target.value='';}
+  };
 }
 const views = {home,wander,garden,journal,settings,
   cottage:()=>cottage(page,dialog,notify)
@@ -456,8 +582,10 @@ const keys = new Set();
 function render() {
   cleanup?.(); cleanup=null; keys.clear(); live=null;
   modal.close();
+  mondayGift();
   const day = climate().day;
-  if (day!==state.day) {state.day=day;state.claimed=[];save();}
+  const expired=clearExpired(state);
+  if (day!==state.day || expired.length) {state.day=day;state.claimed=[];save();}
   route = location.hash==='#walk' ? 'wander' : location.hash.slice(1);
   if (!Object.hasOwn(views,route)) route='home';
   document.title = screens[route] ? `${screens[route]} · IRIS` : title;
@@ -521,7 +649,12 @@ if ('serviceWorker' in navigator) {
 }
 setInterval(()=>{
   if (document.hidden || modal.open) return;
-  if (state.day!==climate().day && ['wander','garden','home'].includes(route)) render();
-  else if (map?.position) {state.position=map.position();save();}
+  const expired=clearExpired(state);
+  if (expired.length) {save();window.dispatchEvent(new CustomEvent('iris-regrown',{detail:expired}));}
+  if (state.day!==localDay()) {
+    if (['garden','home'].includes(route)) return render();
+    mondayGift();
+  }
+  if (map?.position) {state.position=map.position();save();}
 
 },10000);

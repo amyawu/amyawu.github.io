@@ -2,6 +2,7 @@ import {bloom,leaf} from './growth.js';
 import {sketchHue,washes} from './herbarium.js';
 import {growthForm,regionalByKey} from './regional.js';
 import {architecture,formHue,leafy,paintBotanical} from './botanical.js';
+import {drawFibre,fibreFor} from './studio.js';
 
 const clamp=(n,min=0,max=1)=>Math.max(min,Math.min(max,n));
 const tau=2*Math.PI;
@@ -181,7 +182,7 @@ function bloomPaint(bed,kind,color) {
   const ink=foliage?`hsl(138 ${34*color}% ${9+19*color}%)`:`hsl(${hue} ${50*color}% ${9+26*color}%)`;
   const base=foliage?wash(122,32,78):wash(hue,55+(seed>>>8)%35,53+(seed>>>16)%22);
   const tip=foliage || kind==='lavender'?base:wash(hue+(seed>>>24)%39-19,72,78+(seed>>>12)%16);
-  return {ink,base,tip,wash};
+  return {ink,base,tip,wash,bark:color?'#76553b':'#171717'};
 }
 
 // Freeze pigments, not a reference to a plant that may later recover or disappear.
@@ -382,29 +383,38 @@ function studyShape(bed,name) {
   return shapes.get(bed);
 }
 
-// Anchor each flower to the vase mouth. Extend short stems rather than
-// stretching the petals, and leave room for multi-stem silhouettes.
+// Take a shoot from the saved plant, without changing its garden artwork or genes.
+function cuttingShape(shape) {
+  const {plan,heads}=shape;
+  if (!plan) return heads?.length>1?{...shape,heads:heads.slice(-1)}:shape;
+  if (plan.tree) {
+    const stems=plan.stems.slice(0,3).map((s,i)=>({...s,
+      x:shape.lean*.5+[0,-18,18][i],height:[86,67,56][i]+s.tilt*9,size:s.size*.83}));
+    return {...shape,lean:shape.lean*.5,height:86,plan:{...plan,twig:true,stems}};
+  }
+  const stem=plan.stems.reduce((a,b)=>a.size>=b.size?a:b);
+  return {...shape,plan:{...plan,stems:[{...stem,x:0,height:plan.rosette?31:stem.height}]}};
+}
 export async function drawCutting(canvas,bed,name,dx,dy,scale,color) {
-  const shape=await studyShape(bed,name);
+  const fibre=fibreFor(bed.study);
+  const shape=fibre?{lean:0,height:95}:cuttingShape(await studyShape(bed,name));
   const flower=document.createElement('canvas');
   flower.width=392;flower.height=280;
-  paint(flower,shape,bloom,bed,color);
+  if (fibre) drawFibre(flower,bed,color,false,true);
+  else paint(flower,shape,bloom,bed,color);
   const stems=shape.plan?.stems;
   const single=stems?.length===1?stems[0]:null;
   const x=single?.x ?? shape.lean, y=single?.height ?? shape.height;
-  const wide=stems?.length>1 || shape.heads?.length>1;
   const tall=['lily','foxglove','lavender','tulip'].includes(shape.kind);
-  const size=Math.min(scale*(wide ? .68 : tall ? .84 : 1),Math.hypot(dx,dy)/Math.hypot(x,y));
+  const size=Math.min(scale*(tall ? .78 : .9),Math.hypot(dx,dy)/Math.hypot(x,y));
   const extra=Math.max(0,Math.hypot(dx,dy)-size*Math.hypot(x,y));
   const ctx=canvas.getContext('2d');
   ctx.setTransform(2,0,0,2,300,404);
   ctx.rotate(Math.atan2(dx,dy)-Math.atan2(x,y));
   ctx.translate(0,-extra);ctx.scale(size,size);
   ctx.lineWidth=2.6;ctx.lineCap='round';ctx.strokeStyle=color?'#326342':'#171717';
-  const roots=stems && !shape.plan.tree && !shape.plan.rosette && !shape.plan.cactus?stems.map(s=>s.x*.24):[0];
-  for (const root of roots) {
-    ctx.beginPath();ctx.moveTo(root,-1);ctx.lineTo(0,extra/size+3);ctx.stroke();
-  }
+  if (color && shape.plan?.twig) ctx.strokeStyle='#76553b';
+  ctx.beginPath();ctx.moveTo(0,-2);ctx.lineTo(0,extra/size+3);ctx.stroke();
   ctx.drawImage(flower,-98,-122,196,140);
   canvas.dataset.ready='true';
 }
@@ -426,5 +436,5 @@ export async function studyGenes(bed,name) {
 export async function drawStudy(canvas,bed,color,preview=false,name='') {
   if (!canvas) return;
   const shape=await studyShape(bed,name);
-  paint(canvas,shape,preview?bloom:bed.growth,bed,preview?0:color);
+  paint(canvas,shape,preview?bloom:bed.growth,bed,preview?1:color);
 }

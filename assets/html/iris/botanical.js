@@ -136,7 +136,12 @@ export function paintBotanical(ctx,shape,t,colors,seedHead) {
     });
   }
   const trunkX=lean*.45;
-  if (tree) {
+  const bark=colors.bark;
+  if (plan.twig) {
+    ctx.save();ctx.strokeStyle=bark;ctx.lineWidth=3;
+    path(`M0 0Q${bend*.35} -20 ${trunkX} -42`);
+    ctx.restore();
+  } else if (tree) {
     path(`M-9 0Q${bend} -12 ${trunkX-4} -42L${trunkX+4} -42Q${bend+8} -12 9 0Z`,wash(27,34,69));
     if (kind==='bonsai') path('M-33 -4H33L26 9H-26ZM-36 -7H36V-3H-36Z',wash(23,30,70));
   }
@@ -149,7 +154,11 @@ export function paintBotanical(ctx,shape,t,colors,seedHead) {
       at(offset,i?-h:-31,tilt,1,()=>blossom(stem,size));continue;
     }
     if (tree) {
-      path(`M${trunkX} -41Q${x} -39 ${x} ${-h}`);
+      if (plan.twig) {
+        ctx.save();ctx.strokeStyle=bark;
+        path(`M${trunkX} -41Q${x*.7} ${-h+15} ${x} ${-h}`);
+        ctx.restore();
+      } else path(`M${trunkX} -41Q${x} -39 ${x} ${-h}`);
       if (kind==='willow') {
         ctx.save();ctx.lineWidth=1.5;
         for (const [j,p] of stem.whorls[0].slice(0,4).entries()) {

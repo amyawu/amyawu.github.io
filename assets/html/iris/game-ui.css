@@ -38,6 +38,54 @@ dialog details select {display:block;max-width:100%;width:100%;padding:8px;font:
 .room .vase {position:absolute;transform:translateX(-50%);width:16%;min-width:44px;border:none;padding:0;background:none}
 .room .vase:hover,.garden-door:hover {outline:1px dashed;border-radius:12px}
 .rooms,.flower-picker {justify-content:center}
+
+/* The miniature is interactive only inside the decorating tray. */
+dialog:has(.craft) {width:min(540px,96vw);padding:28px 12px 12px;max-height:94svh}
+.craft :is(.craft-tabs,.craft-groups,.craft-sizes,.swatches) {display:flex;justify-content:center;align-items:center;gap:5px;margin:8px auto;flex-wrap:wrap}
+.craft button {padding:5px 9px;font-size:15px}
+.craft .craft-tabs button {font:italic 23px Georgia;border:0;border-radius:0;background:none;color:var(--ink);padding-inline:12px}
+.craft .craft-tabs [aria-pressed=true] {background:none;color:var(--ink);border-bottom:1px solid}
+.craft .craft-groups {gap:2px}
+.craft .craft-groups button {font-size:14px;padding:5px 7px;border:0}
+.craft .craft-sizes button {flex:1;min-width:0;padding:6px 0;font-size:14px;border-radius:6px}
+.craft :is(small,svg,img) {display:block;margin:auto}
+.craft .primary {padding-inline:24px;font-size:18px}
+.craft details {font-size:14px;color:var(--gray);line-height:1.35;margin:8px 0}
+.craft .swatches {max-height:140px;overflow:auto;padding:4px;gap:6px;font-size:15px}
+.craft .swatches button {border:1px solid transparent;border-radius:8px;background:none;color:var(--ink);font-size:14px}
+.craft .swatches :is(button:hover,[aria-pressed=true],[data-installed]),.craft .mini .chosen {border:1px solid var(--ink);opacity:1}
+.craft .swatches [aria-pressed=true] {box-shadow:inset 0 0 0 1px var(--ink);background:var(--soft);color:var(--ink)}
+.craft .preview-actions {display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap}
+.craft .mini [data-pick=site] {grid-column:1/-1;min-height:76px}
+html:has(dialog[open] [data-preview-site]) {background-image:var(--site-preview)!important}
+.craft .cloth button {padding:5px 1px;flex:1}
+.craft .cloth svg {transform:rotate(-5deg);margin-bottom:3px}
+.craft .cloth small {font-size:13px;letter-spacing:0}
+.craft .petal-row {gap:3px}
+.craft .petal-row button {padding:4px 6px;min-width:46px}
+.craft .mix-tools {display:flex;justify-content:center;gap:6px;margin:6px auto}
+.craft .mix-tools button {padding:7px 12px;min-height:40px}
+.craft .mortar [data-wash] {transition:fill .35s ease}
+@media (prefers-reduced-motion:reduce) {.craft .mortar [data-wash] {transition:none}}
+.craft h3 {font-size:19px;margin:10px 0 2px;font-style:italic}
+.craft [data-strip] {border:none;text-decoration:underline;font-size:14px}
+.craft [data-target] {font-size:18px;margin:6px auto}
+.craft .scene .interior {width:100%;max-height:27svh;stroke-width:2.4}
+.craft .scene [data-surface] {cursor:pointer;pointer-events:all}
+.craft .scene svg :is(.chosen,[data-surface]:hover) {stroke:#111;stroke-width:4;stroke-dasharray:7 5}
+.craft .scene .interior :not([data-surface]) {pointer-events:none}
+.craft .mini {display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.craft .mini.icons {grid-template-columns:repeat(5,1fr)}
+.craft .mini button {border:1px solid var(--pale);border-radius:6px;padding:5px;font-size:14px}
+.craft .mini svg {width:32px;height:32px}
+.craft .mortar {height:min(185px,23svh);margin:12px auto}
+.craft .glint {opacity:0;transform-origin:center;transform-box:fill-box}
+@media (prefers-reduced-motion:no-preference) {
+  .grinding [data-pestle] {transform-origin:132px 90px;animation:grind .46s ease-in-out 3}
+  .grinding .glint {animation:glimmer .7s ease-in-out var(--lag) both}
+  @keyframes grind {0%,100%{transform:translate(0,0)} 30%{transform:translate(-19px,-5px) rotate(-18deg)} 70%{transform:translate(9px,3px) rotate(9deg)}}
+  @keyframes glimmer {0%,100%{opacity:0;transform:scale(.1)} 45%{opacity:1;transform:translateY(-4px) scale(1)}}
+}
 .garden-door {position:absolute;left:76%;width:18%;top:21%;height:57%;display:grid;align-items:center;justify-items:center;text-decoration:none}
 .garden-door span {background:white;padding:2px;font-size:clamp(11px,2vw,18px)}
 .arrangement {display:block;position:relative;width:100%;aspect-ratio:1;margin:auto}

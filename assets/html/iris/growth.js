@@ -1,3 +1,5 @@
+import {gardenKey} from './profile.js';
+
 export const hour=3600000;
 export const bloom=48*hour;
 export const leaf=12*hour;
@@ -56,16 +58,30 @@ export function bloomHours(bed) {
 }
 const progress=(bed,ms)=>Math.round(ms*48/bloomHours(bed));
 const needsBoost=bed=>bed.growth+progress(bed,2*(bed.water||0))<bloom;
-export function canWater(world,bed) {
+export function localDay(date=new Date()) {
+  return [date.getFullYear(),date.getMonth()+1,date.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
+}
+export function canWater(world,bed,today=localDay()) {
+  if (bed.wateredOn===today) return false;
   const status=condition(world,bed);
   if (['Dead','Dormant','Fading'].includes(status)) return false;
   return (world.mode!=='evergreen' && bed.dry>=day) || needsBoost(bed);
 }
-export function water(world,bed) {
-  if (!world.drops || !canWater(world,bed)) return;
+export function water(world,bed,save=()=>true) {
+  const today=localDay();
+  if (!world.drops || !canWater(world,bed,today)) return false;
+  const previous={...bed};
   world.drops--;
+  bed.wateredOn=today;
   bed.dry=0;
   if (needsBoost(bed)) bed.water=(bed.water||0)+boost;
+  if (save()) return true;
+  world.drops++;
+  for (const key of ['wateredOn','dry','water']) {
+    if (Object.hasOwn(previous,key)) bed[key]=previous[key];
+    else delete bed[key];
+  }
+  return false;
 }
 
 export const pressTime=day;
@@ -140,7 +156,7 @@ function advanceBeds(world,interval) {
 // A shared last-visible heartbeat covers closed tabs and abrupt browser quits.
 // Ignore short gaps so navigation, refresh and another visible tab don't earn time.
 export function gardenClock(world,save) {
-  const key='irisexplorer.last-visible.v1';
+  const key=gardenKey('last-visible');
   let visible=false;
   function mark() {
     if (!visible) return;

@@ -1,5 +1,6 @@
 import {plants} from './plants.js';
 import {pressTime} from './growth.js';
+import {regionalByKey} from './regional.js';
 
 // One-based numbers are permanent journal references, independent of plot or vase.
 export function register(world,bed,parent=0) {
@@ -11,10 +12,7 @@ export function register(world,bed,parent=0) {
   bed.record=records.push(record);
   return record;
 }
-export function recordSeed(world,bed) {
-  const source=bed.study?world.studies.find(s=>s.id===bed.study):world.entries[bed.i];
-  (source.parents??=[]).push(bed.record);
-}
+
 export function archive(world,bed,ending) {
   const record=register(world,bed);
   record.end=ending;
@@ -39,14 +37,30 @@ const shapes=[
   'M49 97Q11 69 21 35L30 45Q23 25 54 5Q76 23 67 46L78 35Q82 72 49 97Z',
   'M49 97C40 70 5 48 27 19Q50 0 73 19C93 48 61 70 49 97Z'
 ];
-export function pressPetal(world,plant,save,{drying=pressTime,palette}={}) {
+// Local observations have numeric study IDs; regional studies use string keys.
+export function petalRange(plant,world) {
+  if (typeof plant.study==='number') return [6,10];
+  if (!regionalByKey.has(plant.study)) return [3,5];
+  // A cutting shares its parent's record. Spent petals still count toward the cap.
+  const picked=plant.record ? (world?.petals||[]).reduce((n,p)=>
+    p.record===plant.record ? n+(p.picked??2) : n,0) : 0;
+  const remaining=Math.max(0,2-picked);
+  return [Math.min(1,remaining),remaining];
+}
+
+export function pressPetal(world,plant,save,{drying=pressTime,palette,yieldCount}={}) {
   if (plant.pressed) return false;
   const specimen=plant.study?{study:plant.study}:{i:plant.i};
-  (world.petals??=[]).push({...specimen,record:plant.record,at:Date.now(),drying,note:'',palette});
+  const [min,max]=petalRange(plant,world);
+  const loose=yieldCount??(min+Math.floor(Math.random()*(max-min+1)));
+  const previousPetals=world.petals, previousPressed=plant.pressed;
+  const print={...specimen,record:plant.record,at:Date.now(),drying,note:'',palette,loose};
+  if (regionalByKey.has(plant.study)) print.picked=loose;
+  (world.petals??=[]).push(print);
   plant.pressed=true;
   if (save()) return true;
-  world.petals.pop();
-  delete plant.pressed;
+  if (previousPetals) previousPetals.pop(); else delete world.petals;
+  if (previousPressed===undefined) delete plant.pressed; else plant.pressed=previousPressed;
   return false;
 }
 
@@ -76,7 +90,7 @@ export function herbarium(page,world,save) {
       const card=document.createElement('article');
       card.className='pressed-petal';
       const left=Math.ceil(item.drying/3600000);
-      card.innerHTML=`${petalArt(item,index)}<h3></h3><small>${left?`Drying · ${left} h away left`:'Pressed'} · ${date(item.at)}</small>
+      card.innerHTML=`${petalArt(item,index)}<h3></h3><small>${left?`Drying · ${left} h away left`:'Pressed'} · ${date(item.at)} · ${item.loose||0} dye petals</small>
         <input maxlength="240" placeholder="A memory…" aria-label="Petal memory">`;
       const title=card.querySelector('h3');
       title.textContent=plantName(world,item);

@@ -16,25 +16,28 @@ export function liveTrail(root, api, show) {
       if (target?.item) target=null;
       closest=null;
       if (markers.size) {markers.clear();layer.replaceChildren();}
-      lastClaims=api.count();
+      lastClaims=api.claims();
       inspect.disabled=!api.guide.rows.length;
       return;
     }
-    const dx = wrap(point.lon-anchor.lon)*anchor.east;
-    const dy = (anchor.lat-point.lat)*metresPerDegree;
-    const xScale = Math.cos(point.lat*rad)*metresPerDegree / anchor.east;
+    const dy = ((manual?anchor.lat:0)-point.lat)*metresPerDegree;
+    const eastScale = Math.cos(point.lat*rad)*metresPerDegree;
     const visible = new Set();
     closest = null;
     let range = 22;
     // Bound marker density independently of zoom level.
-    for (let x=Math.round(dx/70)-3; x<=Math.round(dx/70)+3; x++) {
-      for (let y=Math.round(dy/70)-3; y<=Math.round(dy/70)+3; y++) {
+    // GPS rows have fixed centres regardless of where a walk starts. Tester walks
+    // keep a nearby starting star and a separate set of discovery IDs.
+    for (let y=Math.round(dy/70)-3; y<=Math.round(dy/70)+3; y++) {
+      const rowScale=manual?anchor.east:metresPerDegree*Math.cos(y*70/metresPerDegree*rad);
+      const dx=wrap(point.lon-(manual?anchor.lon:0))*rowScale;
+      for (let x=Math.round(dx/70)-3; x<=Math.round(dx/70)+3; x++) {
         let seed = 2166136261;
-        for (const ch of `${api.day}:${x}:${y}`) seed = Math.imul(seed ^ ch.charCodeAt(0),16777619);
+        for (const ch of `${api.seed}:${manual}:${x}:${y}`) seed = Math.imul(seed ^ ch.charCodeAt(0),16777619);
         seed >>>= 0;
         const id = 'wm'+seed.toString(36);
         if (api.claimed(id)) continue;
-        const east = (x*70+seed%27-13-dx)*xScale;
+        const east = (x*70+seed%27-13-dx)*eastScale/rowScale;
         const south = y*70+(seed>>>8)%27-13-dy;
         const d = Math.hypot(east,south);
         const item = {id,habitat:seed%3};
@@ -59,7 +62,7 @@ export function liveTrail(root, api, show) {
       }
     }
     for (const [id,el] of markers) if (!visible.has(id)) {el.remove();markers.delete(id);}
-    lastClaims = api.count();
+    lastClaims = api.claims();
     inspect.disabled=!closest && !api.guide.rows.length;
   }
   frame.onclick = event => {
@@ -74,7 +77,7 @@ export function liveTrail(root, api, show) {
       else api.guide.inspect();
     },
     update(dt,x,y) {
-      if (lastClaims!==api.count()) draw();
+      if (lastClaims!==api.claims()) draw();
       if (!manual || !point || !scale) return;
       if (x || y) target=null;
       if (!target && !x && !y) return;
