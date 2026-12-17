@@ -94,7 +94,7 @@ export function walk(root, api) {
     <details data-legend><summary>${tester?'Map key & nearby plants':'Map key'}</summary>
       <p class="muted">♫ Local species and ✦ fictional spots chime once per walk when you come within 65 m. Petals drift toward markers within 200 m. ${tester?'Follow petals to focus on one species.':''} Markers are rounded reports, not exact sightings. Keep volume low enough to hear your surroundings.</p>
       ${tester?'<p class="muted">Tap to move · WASD / arrows / stick · E or A to inspect</p>':''}
-      <p class="muted">◎ Reported areas · ${tester?'Tap a blip to follow petals · ➤ off-screen · ❀ Groups ·':'Tap within 100 m ·'} <span data-fiction>✦ Fictional folklore plants ·</span> ○ Saved. Not exact sites.</p>
+      <p class="muted">◎ Reported areas · ${tester?'Tap a blip to follow petals · ➤ off-screen · ❀ Groups ·':'Tap within 100 m ·'} <span data-fiction>✦ Fantasy plants ·</span> ○ Saved. Not exact sites.</p>
       <div data-records></div>
     </details>
     <div class="row travel"><label data-passenger><input type="checkbox"> Passenger mode</label>

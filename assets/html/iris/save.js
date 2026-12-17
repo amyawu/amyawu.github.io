@@ -196,15 +196,15 @@ export function plantStudy(item,index=state.beds.indexOf(null),makeThumbnail) {
   if (!thumbnail) return false;
   return sow(item,index,{study:item.id,thumbnail,variant,at:Date.now(),growth:0},regional);
 }
-export function plantOriginal(draft) {
+export function plantOriginal(draft,index=state.beds.indexOf(null)) {
   const seed=moonSeed(state);
-  if (unreadable || !seed.available || !state.beds.includes(null) || !validDrawing(draft) ||
+  if (unreadable || !seed.available || state.beds[index]!==null || !validDrawing(draft) ||
       !draft.name.trim() || !draft.thumbnail || !draft.strokes.length) return false;
   const item={id:seed.id,name:draft.name.trim(),latin:draft.latin.trim(),strokes:structuredClone(draft.strokes),thumbnail:draft.thumbnail,seeds:1};
   const studies=state.studies??=[];
   studies.push(item);
   delete state.moonDraft;
-  if (plantStudy(item)) return true;
+  if (plantStudy(item,index)) return true;
   studies.pop();state.moonDraft=structuredClone(draft);
   return false;
 }

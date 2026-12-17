@@ -111,7 +111,7 @@ export function liveTrail(root, api, show) {
         el = document.createElement('button');
         el.type='button';
         el.textContent='✦';
-        el.setAttribute('aria-label','✦ Fictional folklore plant');
+        el.setAttribute('aria-label','✦ Fantasy plant');
         el.onclick = e => {
           e.stopPropagation();
           if (metres(point,item)<=100) inspectStar(item);

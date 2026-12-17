@@ -1,12 +1,32 @@
 .glyph {width:26px;height:26px;vertical-align:middle;flex:none;stroke-width:1.45}
 header a {display:inline-flex;align-items:center;gap:6px}
 header nav a {font-size:16px}
-header nav .quick-sketch {display:none}
+.collection-filter:has([data-view="all"][aria-pressed="true"]) + .moon-sketch[data-draft="false"] {display:none}
+.moon-sketch:not([hidden]) {display:flex;align-items:center;gap:12px;border-block:1px solid var(--pale);padding:14px 0;margin:14px 0;text-decoration:none;text-align:left}
+.moon-sketch img,.moon-sketch .glyph {width:44px;height:42px;object-fit:contain;flex:none}
+.moon-sketch strong {font-weight:normal;overflow-wrap:anywhere}
+.moon-sketch img {filter:contrast(1.6)}
+dialog .moon-sketch {gap:7px}
+dialog .moon-action {font-size:15px}
+.moon-sketch .moon-status {display:block;font-size:15px}
+.moon-action {margin-left:auto;font-size:16px;text-decoration:underline;text-underline-offset:4px;flex:none}
+@media (max-width:365px) {
+  .moon-sketch:not([hidden]) {gap:7px}
+  .moon-sketch img,.moon-sketch .glyph {width:30px}
+  .moon-action {max-width:80px}
+}
 header nav a[aria-current] {font-style:italic;border-bottom:1px solid}
 .glyph {transition:transform .2s ease}
 a:hover .glyph,button:hover .glyph,a:focus-visible .glyph {transform:translateY(-2px) rotate(-5deg)}
-.empty-journal {min-height:48vh;display:grid;place-content:center;justify-items:center;gap:20px}
-.empty-journal img {height:220px}
+.empty-journal {display:grid;justify-items:center;gap:16px;padding:clamp(16px,4vh,44px) 0}
+.empty-journal img {height:clamp(100px,18vh,160px)}
+.book-heading h1 {margin:0}
+@media (max-width:410px) {
+  .book-heading h1 {font-size:32px}
+  .book-heading .button {padding-inline:10px;font-size:16px}
+  .book-heading .journal-mark {display:none}
+}
+.entry .fieldnote:not(:focus):placeholder-shown {height:54px}
 .entry {position:relative}
 .entry>svg {display:block;margin:12px auto}
 .bed {border:0;min-height:130px;overflow-wrap:anywhere}
@@ -19,14 +39,21 @@ a:hover .glyph,button:hover .glyph,a:focus-visible .glyph {transform:translateY(
 .arrangement>[data-freshness=Dried] {filter:saturate(.28) sepia(.4);scale:.94 .8}
 .bed .plot-art {width:100%;height:auto;max-height:180px;stroke-width:1.1}
 .bed:hover .plant-plus,.bed:focus-visible .plant-plus {transform:translateY(-5px)}
-.stock small {margin-left:auto}
+.garden-tools {position:relative;border-block:1px solid var(--pale);font-size:17px}
+.garden-tools summary,.plant-care summary {padding:11px 0;min-height:46px}
+.garden-tools summary {width:fit-content}
+.garden-tools #rain {position:absolute;right:0;top:2px;border:none;background:transparent;padding:6px}
+.garden-tools .glyph {width:22px}
+.garden-hint {text-align:center;margin:16px 0 0}
+.plant-care {margin:14px 0;border-block:1px solid var(--pale);font-size:16px}
+.plant-care[open] {padding-bottom:12px}
 dialog h2,dialog i {overflow-wrap:anywhere}
 dialog details:has(.regional-note) {margin:16px 0;text-align:left}
 dialog details select {display:block;max-width:100%;width:100%;padding:8px;font:inherit}
 .regional-note {font-size:16px;line-height:1.45}
 [data-collections][hidden] {display:none}
 .collection-filter {gap:5px}
-@media (max-width:385px) {
+@media (max-width:410px) {
   .collection-filter {display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
   .collection-filter button {grid-column:span 2}
   .collection-filter button:nth-child(n+4) {grid-column:span 3}
@@ -148,7 +175,8 @@ dialog .flower-picker {display:grid;grid-template-columns:repeat(3,minmax(0,1fr)
 .garden-links {justify-content:center;margin-bottom:14px}
 .garden-links a {text-decoration:none}
 .garden-links .glyph {width:21px}
-.stock {padding:8px 0;border-block:1px solid var(--pale)}
+.stock span {display:block;overflow-wrap:anywhere;margin:8px 0}
+.stock p {font-size:16px;color:var(--gray)}
 
 /* A single botanical plate and its title, like the facing pages of a field book. */
 body[data-screen=home] {

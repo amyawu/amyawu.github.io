@@ -125,6 +125,5 @@ export function inspiration(key, i) {
     return { title: name, note: feature, source: 'NC State Extension — Plant Toolbox', url: botanicalUrl, botanical, botanicalUrl };
   }
   const [title, story] = region.variants[i];
-  const note = `${region.motif} Fictional variant: ${story}`;
-  return { title, note, source: region.source, url: region.url, botanical, botanicalUrl };
+  return { title, story, motif: region.motif, source: region.source, url: region.url, botanical, botanicalUrl };
 }

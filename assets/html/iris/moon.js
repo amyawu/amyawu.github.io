@@ -42,7 +42,8 @@ export function moonSeed(world) {
   const spent=key=>isOriginal(key) && Number(key.slice(5))>=id;
   const used=spent(world.moonRegrown) || world.studies?.some(item=>spent(item.id));
   const when=new Date(next).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
-  return {id:`moon:${id}`,available:!used,next,label:`${used?'Moon seed planted':'One moon seed ready'} · Next full moon: ${when}`};
+  const nextLabel=`Next full moon: ${when}`;
+  return {id:`moon:${id}`,available:!used,next,nextLabel,label:`${used?'Pandora’s seed used':'Pandora’s seed ready'} · ${nextLabel}`};
 }
 
 // UTC epoch milliseconds, full <= now < next. Offset keeps pre-2000 IDs positive.
