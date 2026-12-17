@@ -97,11 +97,11 @@ export function freshness(world,stem) {
   if (stem.drying) return 'Drying';
   return portion>=.62?'Withering':portion>=.31?'Open':'Fresh';
 }
-function grow(world,bed,duration) {
+function grow(world,bed,duration,rate=1) {
   const extra=Math.min(bed.water||0,duration);
   const before=bed.growth;
   // Keep the integer remainder so frequent visits cannot delay a bloom.
-  const hours=bloomHours(bed), units=(duration+extra)*48+(bed.growthCarry||0);
+  const hours=bloomHours(bed), units=(duration+extra)*48*rate+(bed.growthCarry||0);
   bed.growth=Math.min(bloom,before+Math.floor(units/hours));
   if (bed.growth<bloom && units%hours) bed.growthCarry=units%hours;
   else delete bed.growthCarry;
@@ -161,15 +161,51 @@ function advanceBeds(world,interval) {
   }
 }
 
+// Only plant growth runs in the foreground. Water lasts six hours of growing
+// time, doubling the current rate rather than spending four times as slowly.
+function foreground(world,start,end,walks) {
+  let changed=false;
+  for (const bed of world.beds) {
+    if (!bed || bed.growth>=bloom || condition(world,bed)) continue;
+    let from=Math.max(start,bed.at);
+    if (from>=end) continue;
+    for (const [a,b] of walks) {
+      if (b<=from || a>=end) continue;
+      if (a>from) grow(world,bed,a-from,.25);
+      grow(world,bed,Math.min(end,b)-Math.max(from,a));
+      from=Math.min(end,b);
+    }
+    if (end>from) grow(world,bed,end-from,.25);
+    changed=true;
+  }
+  return changed;
+}
+
 // A shared last-visible heartbeat covers closed tabs and abrupt browser quits.
-// Ignore short gaps so navigation, refresh and another visible tab don't earn time.
 export function gardenClock(world,save) {
   const key=gardenKey('last-visible');
-  let visible=false, lastVisible=0;
-  const pending=[];
-  function mark() {
+  let visible=false, lastVisible=0, since=0;
+  const pending=[], walks=[];
+  window.addEventListener('iris-walking',({detail:until})=>{
+    if (!visible) return;
+    const now=Date.now(), last=walks.at(-1);
+    if (last && last[1]>=now) last[1]=Math.max(now,until);
+    else if (until>now) walks.push([now,until]);
+  });
+  function mark(leaving=false,flush=false) {
     if (!visible) return;
     lastVisible=Date.now();
+    const start=Math.max(since,world.lastAdvanced||0);
+    if (lastVisible-start>=(flush?1:leaving?1000:60000)) {
+      const intervals=walks.splice(0);
+      if (!leaving && intervals.at(-1)?.[1]>lastVisible) walks.push([lastVisible,intervals.at(-1)[1]]);
+      since=lastVisible;
+      if (foreground(world,start,lastVisible,intervals)) {
+        world.lastAdvanced=lastVisible;
+        pending.push({beds:world.beds,now:lastVisible,previous:start,intervals});
+        if (!leaving) window.dispatchEvent(new Event('garden-growth'));
+      }
+    }
     // Never acknowledge an interval in storage before its inventory is durable.
     if (pending.length && !save()) return;
     pending.length=0;
@@ -178,7 +214,7 @@ export function gardenClock(world,save) {
       lastVisible=0; // Only use the in-memory fallback when a write failed.
     } catch { /* lastAdvanced still protects credited time. */ }
   }
-  function leave() {mark();visible=false;}
+  function leave() {mark(true);walks.length=0;visible=false;}
   function heartbeat() {
     try {return Number(localStorage.getItem(key));} catch {return null;}
   }
@@ -202,6 +238,7 @@ export function gardenClock(world,save) {
   function enter() {
     if (visible || document.hidden) return;
     visible=true;
+    since=Date.now();
     const shared=heartbeat();
     if (shared===null) return;
     const changed=settle(Date.now(),Math.max(shared,lastVisible));
@@ -213,9 +250,17 @@ export function gardenClock(world,save) {
   window.addEventListener('garden-return',()=>{
     if (!pending.length || pending[0].beds===world.beds) return;
     const shared=heartbeat();
-    for (const {now,previous} of pending.splice(0)) settle(now,Math.max(shared,previous));
+    for (const credit of pending.splice(0)) {
+      const {now,previous,intervals}=credit;
+      if (!intervals) settle(now,Math.max(shared,previous));
+      else if (foreground(world,Math.max(previous,world.lastAdvanced||0),now,intervals)) {
+        world.lastAdvanced=now;
+        pending.push({...credit,beds:world.beds});
+      }
+    }
     if (visible) mark();
   });
+  window.addEventListener('iris-before-water',()=>mark(false,true));
   setInterval(mark,10000);
   document.addEventListener('visibilitychange',()=>document.hidden?leave():enter());
   window.addEventListener('pagehide',leave);

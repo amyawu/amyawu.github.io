@@ -422,7 +422,7 @@ function plot(index) {
     <small>${profile.label} · #${b.record} · Generation ${record.generation}${record.parent?` · Parent #${record.parent}`:''}</small>
     <p class="muted">${note || (state.mode==='evergreen'?'Evergreen · no aging or thirst.':`Life cycle: ${profile.life/(24*hour)} garden days. Soil dries after ${profile.thirst/(24*hour)} days away.`)}</p>
     ${fibre?`<p>${fibre.cloth} · ${fibreStems(b)} stems</p>${grown?`<button id="harvest-fibre">Harvest ${fibreStems(b)} sheets + ${fibreStems(b)} petals</button><a class="button" href="#cottage">Cut for a vase instead</a>`:''}`:grown?'<a class="button primary" href="#cottage">Make a bouquet</a>':''}
-    ${!status && !grown?`<p>${Math.floor(b.growth/bloom*100)}% grown · ${b.water?`2× for up to ${Math.ceil(b.water/hour)} h away`:`${bloomHours(b)} h away from sprout to bloom`}</p>`:''}
+    ${!status && !grown?`<p>${Math.floor(b.growth/bloom*100)}% grown · ${b.water?`2× for up to ${Math.ceil(b.water/hour)} h`:`${bloomHours(b)} h at full speed from sprout to bloom`}</p>`:''}
     ${watering?`<button id="water" ${!state.drops?'disabled':''}>${icon('drop')} Water · ${state.drops||0} left</button><small id="water-result" role="alert"></small>`:b.wateredOn===localDay()?'<p class="muted">Watered today · resets at local midnight.</p>':''}
     <div class="row">${actions}
     ${canPress()?`<button id="press-petal">Press petal · ${yieldLabel}</button>`:''}
@@ -487,12 +487,13 @@ function plot(index) {
   };
   if (watering) $('#water').onclick=()=>{
     if (!current()) return;
+    window.dispatchEvent(new Event('iris-before-water'));
     if (!water(state,b,save)) {
       $('#water-result').textContent='Watering not saved. No drop spent.';
       return;
     }
     modal.close();garden();
-    notify(status?'The leaves lift again.':b.water?'Watered · faster growth on your next break.':'The soil is moist again.');
+    notify(status?'The leaves lift again.':b.water?'Watered · double growth for up to 6 hours.':'The soil is moist again.');
   };
 
   function confirmRemoval(keep) {
@@ -581,11 +582,15 @@ function garden() {
     <div class="row garden-links"><a class="button" href="#cottage">${icon('cottage')} Cottage</a><button id="rain">${icon('drop')} ${state.drops||0} / 9</button></div>
     <div class="row stock">${icon('seed')}<span></span><small>+ Plant a seed · Random flower seed each Monday</small></div>
     <small class="muted">${fictionLegend}</small>
-    <div class="beds">${state.beds.map((b,k) => `<button class="bed" data-plot="${k}">${b ? growing(b) : emptyPlot(k)}</button>`).join('')}</div>`;
+    <div class="beds">${state.beds.map((b,k) => `<button class="bed" data-plot="${k}"></button>`).join('')}</div>`;
   $('.stock span').textContent=stock.join(' · ') || 'Empty satchel';
-  $('#rain').onclick=()=>dialog(`<h2>Rain jar · ${state.drops||0} / 9</h2><p>Leave the website or hide all its tabs. Sketches bloom in 32–64 hours away. Fictional seeds take 48 hours.</p><p>Collect a drop every 4 hours away. Use one drop per plant per day to revive it or boost growth for 6 hours. The limit resets at local midnight.</p><p>${modeNotes[state.mode||'gentle']}</p>`);
+  $('#rain').onclick=()=>dialog(`<h2>Rain jar · ${state.drops||0} / 9</h2><p>Plants grow at full speed while you’re away or walking with GPS in Wander, and at ¼ speed otherwise. At full speed, sketches bloom in 32–64 hours and fictional seeds in 48 hours.</p><p>Collect a drop every 4 hours away. Use one drop per plant per day to revive it or boost growth for 6 hours. The limit resets at local midnight.</p><p>${modeNotes[state.mode||'gentle']}</p>`);
+  refreshBeds();
+}
+function refreshBeds() {
   page.querySelectorAll('.bed').forEach((el,i) => {
     const b=state.beds[i];
+    el.innerHTML=b?growing(b):emptyPlot(i);
     const name=b?plantLabel(state,b):'Plant a seed';
     el.setAttribute('aria-label',`Plot ${i+1}: ${name}`);
     if (b) {
@@ -761,6 +766,9 @@ function render() {
   window.scrollTo(0,0);
 }
 window.onhashchange = render;
+window.addEventListener('garden-growth',()=>{
+  if (route==='garden') refreshBeds();
+});
 window.addEventListener('garden-return',()=>{if (route==='garden' || route==='cottage') render();});
 window.onpagehide = () => {if (map?.position) {state.position=map.position();save();}};
 window.onpageshow = e => {if (e.persisted) render();};

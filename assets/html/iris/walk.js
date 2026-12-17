@@ -310,7 +310,11 @@ export function walk(root, api) {
     refresh();
   }
   queue.querySelector('button').onclick = () => identify(bag[0]);
-  passenger.onchange = refresh;
+  // Share only the expiry of a walking fix, never its coordinates.
+  function walking(until=0) {
+    window.dispatchEvent(new CustomEvent('iris-walking',{detail:until}));
+  }
+  passenger.onchange = ()=>{walking();refresh();};
   // Modal completion may be asynchronous; recheck claims on focus or the next interaction.
   view.addEventListener('pointerover', refresh);
   view.addEventListener('focusin', refresh);
@@ -344,6 +348,7 @@ export function walk(root, api) {
       refresh();
     },Math.max(0,timestamp+20001-Date.now()));
     if (!good) {
+      walking();
       slowSince = s.candidate = s.fix = null;
       checkWeather();
       // Approximate fixes are useful for regional records, never for movement rewards.
@@ -362,6 +367,8 @@ export function walk(root, api) {
       else if (slowSince === null) slowSince = timestamp;
       else if (timestamp - slowSince >= 15000) travel(false);
     }
+    const moving=coords.speed>=.3 || speed>=.3;
+    walking(safe() && moving ? timestamp+20000 : 0);
     checkWeather();
     feed.update();
     audio.update();
@@ -389,6 +396,7 @@ export function walk(root, api) {
 
   function stop(text = 'Location stopped. Your satchel stays here until you leave.', switching=false) {
     clearTimeout(fixTimer);
+    walking();
     audio.endWalk();
     resetWake();
     map.clear(!switching);
