@@ -323,17 +323,17 @@ function regionalSeeds(index) {
   locate.onclick=()=>{
     locate.disabled=select.disabled=plant.disabled=true;
     status.textContent='Finding your area…';
-    function finish(coords) {
+    function finish(fix) {
       if (!shelf.isConnected || !modal.open) return;
       locate.disabled=select.disabled=false;
-      if (coords && setRegionalArea(coords)) populate();
+      if (setRegionalArea(fix?.coords,fix?.timestamp)) populate();
       else {
         status.textContent='Location unavailable. You can still choose any study.';
         select.onchange();
       }
     }
     try {
-      navigator.geolocation.getCurrentPosition(p=>finish(p.coords),()=>finish(),{maximumAge:0,timeout:10000});
+      navigator.geolocation.getCurrentPosition(finish,()=>finish(),{enableHighAccuracy:true,maximumAge:0,timeout:10000});
     } catch {finish();}
   };
   select.onchange=()=>{
@@ -462,7 +462,7 @@ function plot(index) {
   if (study && !fibre && !original) {
     const note=document.createElement('details');
     const summary=document.createElement('summary');
-    summary.textContent=regionalPlant?`Regional garden · ${regionalPlant.place}`:isWorld(study.id)?'World flora · sources':'Field sketch · sources';
+    summary.textContent=regionalPlant?'Plant study':isWorld(study.id)?'World flora · sources':'Field sketch · sources';
     note.append(summary,speciesStudy(study));content.append(note);
   }
   if (fibre && grown) $('#harvest-fibre').onclick=()=>{

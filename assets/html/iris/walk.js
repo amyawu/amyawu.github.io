@@ -328,7 +328,7 @@ export function walk(root, api) {
     const p = { lat: coords.latitude, lon: coords.longitude, error: coords.accuracy, time: timestamp };
     const prev = s.fix;
     const valid = [p.lat, p.lon, p.error].every(Number.isFinite) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180 && p.error >= 0;
-    if (valid) setRegionalArea(coords);
+    setRegionalArea(coords,timestamp);
     const good = valid && p.error <= 40;
     const seconds = prev ? (timestamp - prev.time) / 1000 : 0;
     // A longer baseline catches travel when frequent fixes overlap and speed is absent.

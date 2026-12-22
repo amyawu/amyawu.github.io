@@ -152,7 +152,23 @@ let area;
 export const regionalArea=()=>area && {...area};
 export const isWorld=id=>typeof id==='string' && id.startsWith('gbif:');
 export const isRegional=id=>regionalByKey.has(id) || isWorld(id);
-export function setRegionalArea({latitude,longitude,accuracy}) {
+// The rounded search centre is too coarse to establish a visit. Use the
+// original fix once, keeping only matching catalogue IDs until it expires.
+let nearbyKeys=new Set(), checkedAt=0;
+export function nearbyTraditions({coords,timestamp}) {
+  const {latitude:lat,longitude:lon,accuracy,speed}=coords;
+  if (document.hidden || ![lat,lon,accuracy,timestamp].every(Number.isFinite) ||
+      Math.abs(lat)>90 || Math.abs(lon)>180 || accuracy<0 || accuracy>40 ||
+      Math.abs(Date.now()-timestamp)>20000 || speed>=5) return null;
+  return regional.filter(item=>metres({lat,lon},item)+accuracy<=5000);
+}
+export const inRegion=item=>Math.abs(Date.now()-checkedAt)<=20000 && nearbyKeys.has(item.key);
+export function setRegionalArea(coords,timestamp) {
+  const nearby=coords && nearbyTraditions({coords,timestamp});
+  nearbyKeys=new Set(nearby?.map(item=>item.key));
+  checkedAt=timestamp||0;
+  if (!coords) return false;
+  const {latitude,longitude,accuracy}=coords;
   if (![latitude,longitude,accuracy].every(Number.isFinite) || Math.abs(latitude)>90 ||
       Math.abs(longitude)>180 || accuracy<0 || accuracy>50000) return false;
   area={lat:Math.round(latitude*10)/10,lon:Math.round(longitude*10)/10};
