@@ -5,7 +5,7 @@ import {growthForm,regionalByKey,isWorld,isRegional,traditions,taxa} from './reg
 import {anatomyFor} from './anatomy.js';
 import {folklorePattern} from './heritage.js';
 import {architecture,formHue,leafy,paintBotanical} from './botanical.js';
-import {drawFibre,fibreFor} from './studio.js';
+import {drawFibre,fibreFor,fibreStems} from './studio.js';
 import {lowerStem,shootWarp,rasterWarp,pendantSwing} from './cutting-motion.js';
 
 const clamp=(n,min=0,max=1)=>Math.max(min,Math.min(max,n));
@@ -436,7 +436,7 @@ function paint(canvas,shape,growth,bed,color,padding=0,pendants) {
   ctx.translate(x,y);
   ctx.lineWidth=2.2;
   const rise=clamp((t-.48)/.52);
-  const spikes=tiers.length<6?[Math.sign(shape.curl),0]:[-1,1,0];
+  const spikes=shape.spikes??lavenderSpikes(shape);
   for (const branch of spikes) {
     const length=branch ? 15*tiers[branch+1] : 28;
     const dx=branch*spread*25*rise;
@@ -534,26 +534,50 @@ function studyShape(bed,name) {
   return shape;
 }
 
-// Take a shoot from the saved plant, without changing its garden artwork or genes.
-function cuttingShape(shape) {
+const lavenderSpikes=shape=>shape.tiers.length<6?[Math.sign(shape.curl),0]:[-1,1,0];
+
+// A spray is one cutting, not a separate cutting for each floret. Keep the
+// original genes intact and take side shoots before the central flower.
+function shoots(shape) {
+  if (shape.plan) return shape.plan.stems;
+  if (shape.drawing || ['fern','vine'].includes(shape.kind)) return null;
+  return shape.kind==='lavender'?lavenderSpikes(shape):shape.heads;
+}
+export async function availableStems(bed,name) {
+  if (!bed.study) return 1;
+  if (fibreFor(bed.study)) return fibreStems(bed);
+  const parts=shoots(await studyShape(bed,name));
+  return Math.max(0,(parts?.length??1)-(bed.trimmed||0));
+}
+function remainingShape(shape,trimmed) {
+  if (!trimmed) return shape;
+  const parts=shoots(shape)?.slice(trimmed);
+  if (!parts?.length) return shape;
+  if (shape.plan) return {...shape,plan:{...shape.plan,stems:parts}};
+  return shape.kind==='lavender'?{...shape,spikes:parts}:{...shape,heads:parts};
+}
+
+function cuttingShape(shape,shoot) {
   const {plan,heads}=shape;
   if (shape.drawing) return shape;
+  if (shoot!==undefined && shape.kind==='lavender') return {...shape,spikes:[0]};
   if (!plan) {
     if (!heads || heads.length<2) return shape;
-    const head=heads.find(h=>!h.side)??heads[0];
+    const head=heads[shoot]??heads.find(h=>!h.side)??heads[0];
     return {...shape,heads:[{...head,side:0}]};
   }
   if (plan.tree) {
-    const stems=plan.stems.slice(0,3).map((s,i)=>({...s,
+    const twig=plan.stems[shoot]?[plan.stems[shoot]]:plan.stems.slice(0,3);
+    const stems=twig.map((s,i)=>({...s,
       x:shape.lean*.5+[0,-18,18][i],height:[86,67,56][i]+s.tilt*9,size:s.size*.83}));
     return {...shape,lean:shape.lean*.5,height:86,plan:{...plan,twig:true,stems}};
   }
-  const stem=plan.stems.reduce((a,b)=>a.size>=b.size?a:b);
+  const stem=plan.stems[shoot]??plan.stems.reduce((a,b)=>a.size>=b.size?a:b);
   return {...shape,plan:{...plan,cutting:true,stems:[{...stem,x:0,height:plan.rosette?31:stem.height}]}};
 }
 export async function drawCutting(canvas,bed,name,dx,dy,scale,color,bend=0) {
   const fibre=fibreFor(bed.study);
-  const shape=fibre?{lean:0,height:95}:cuttingShape(await studyShape(bed,name));
+  const shape=fibre?{lean:0,height:95}:cuttingShape(await studyShape(bed,name),bed.shoot);
   // Turn the spray toward the open side of the vase, with the bells in
   // front of the stalk. cuttingShape owns this stem, not the garden plant.
   if (shape.kind==='lily' && shape.plan?.cutting) {
@@ -644,5 +668,5 @@ export async function studyGenes(bed,name) {
 export async function drawStudy(canvas,bed,color,preview=false,name='') {
   if (!canvas) return;
   const shape=await studyShape(bed,name);
-  paint(canvas,shape,preview?bloom:bed.growth,bed,preview?1:color);
+  paint(canvas,remainingShape(shape,bed.trimmed),preview?bloom:bed.growth,bed,preview?1:color);
 }

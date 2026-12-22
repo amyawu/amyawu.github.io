@@ -1,14 +1,15 @@
 import {state,save,vaseCapacity} from './save.js';
-import {drawCutting,pressedPalette} from './sketch-growth.js';
+import {availableStems,drawCutting,drawStudy,pressedPalette} from './sketch-growth.js';
 import {regional,regionalByKey} from './regional.js';
-import {ready as canCut,leaf,bloom,hour,pressTime,vaseLife,freshness} from './growth.js';
-import {washes,sketchHue,plantName,plantLabel,pressPetal,petalRange} from './herbarium.js';
+import {ready as canCut,bloom,hour,pressTime,vaseLife,freshness} from './growth.js';
+import {archive,washes,sketchHue,plantName,plantLabel,pressPetal,petalRange} from './herbarium.js';
 import {plants} from './plants.js';
 
 import {folklorePattern,inspiration} from './heritage.js';
-import {tintRoom,fibreFor,fibrePalette,fibreStems} from './studio.js';
+import {tintRoom,drawFibre,fibreFor,fibrePalette,fibreStems} from './studio.js';
 import {workshop} from './decorate.js';
 import {roomArt,ledges} from './cottage-art.js';
+import {icon} from './illustrations.js';
 import {bouquetRest,bouquetMotion,cuttingMotion,lowerStem,shootWarp,inkWarp,lanternPath,threadbellPath} from './cutting-motion.js';
 
 const spots=['Living room · coffee table','Living room · sideboard','Office · bookshelf','Office · desk'];
@@ -27,8 +28,18 @@ function randomBouquet(size,previous) {
   });
   return {flowers,signature:signature()};
 }
-const stem=b=>b.study?`<img src="${b.thumbnail}" alt="${regionalByKey.has(b.study)?'Regional garden study':'Plant study'}">`:
-  cutStem(b,!b.region);
+function flowerIcon(button,bed) {
+  if (!bed.study) {
+    button.innerHTML=washedFlower(bed.i,1,bed.region);
+    button.firstChild.setAttribute('aria-hidden','true');
+    return;
+  }
+  const canvas=document.createElement('canvas');
+  canvas.width=196;canvas.height=140;
+  button.append(canvas);
+  if (fibreFor(bed.study)) drawFibre(canvas,bed,1);
+  else drawStudy(canvas,bed,1,false,flowerName(bed));
+}
 
 let washId=0;
 // Base coordinates and natural lean in each original 980 × 700 plate.
@@ -45,7 +56,7 @@ function cuttingPose(i,bend,motion) {
     head:`translate(${tipX} ${tipY}) rotate(${side*angle+bend*180/Math.PI}) scale(${side*size} ${size}) translate(${-x} ${-y})`
   };
 }
-function cutStem(b,preview,bend=0,angle=0) {
+function cutStem(b,bend) {
   if (b.study) {
     // Older cuttings only saved the drawing, not the planting's seed.
     const hue=sketchHue(b.study);
@@ -54,12 +65,11 @@ function cutStem(b,preview,bend=0,angle=0) {
   const plant=plants[b.i];
   const path=plant.blossom ?? plant.cutting ?? plant.path;
   const pose=cuttingPose(b.i,bend);
-  const plain=preview && !folklorePattern(b.region);
-  const ink=plain?'currentColor':'#356344';
+
   return `<svg viewBox="0 0 1000 700" role="img" aria-label="${flowerLabel(b)}" stroke-linejoin="round" stroke-linecap="round">
-    <path d="${pose.stem}" fill="none" stroke="${ink}" stroke-width="12"/>
+    <path d="${pose.stem}" fill="none" stroke="#356344" stroke-width="12"/>
     <g transform="${pose.head}">
-      ${plain?`<path d="${path}" fill="none" stroke="currentColor"/>`:cuttingWash(b,path)}
+      ${cuttingWash(b,path)}
     </g></svg>`;
 }
 
@@ -148,7 +158,7 @@ function cutting(b,index,mode) {
   const side=Math.sign(dx) || (index%2 ? -1 : 1);
   const bend=side*Math.min(weight+age*.75,.66+age*.5-Math.abs(angle));
   const transform=generated?'':`rotate(${angle}rad) scale(${Math.min(scale,Math.hypot(dx,dy)/95)})`;
-  const image=generated?`<canvas width="600" height="600" data-index="${index}" data-x="${dx}" data-y="${dy}" data-scale="${scale}" data-bend="${bend}" aria-hidden="true"></canvas>`:cutStem(b,mode==='picker',bend,angle);
+  const image=generated?`<canvas width="600" height="600" data-index="${index}" data-x="${dx}" data-y="${dy}" data-scale="${scale}" data-bend="${bend}" aria-hidden="true"></canvas>`:cutStem(b,bend);
   return `<span data-cutting="${index}" data-angle="${angle}" data-bend="${bend}" data-freshness="${stage}" style="transform:${transform};translate:${slots[index][2]}% 0">${image}</span>`;
 }
 
@@ -157,7 +167,7 @@ function arrangement(flowers,mode='vase') {
   return `<span class="arrangement">${stems}<svg viewBox="0 0 120 120" aria-hidden="true" fill="white" stroke="currentColor" stroke-width="1.8"><path d="M47 78Q60 75 73 78L70 86C85 97 78 115 71 117Q60 120 49 117C40 111 38 97 50 86ZM50 85Q60 88 70 85M47 99Q46 106 51 111"/>${flowers?'':'<path d="M54 100H66M60 94V106"/>'}</svg></span>`;
 }
 const painters=new WeakMap(), retargets=new WeakMap();
-async function paintArrangement(root,flowers,color=1,firstNew) {
+async function paintArrangement(root,flowers,firstNew) {
   const vase=root.querySelector('.arrangement');
   const moving=firstNew!==undefined && vase.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const stems=[...vase.querySelectorAll('[data-cutting]')];
@@ -168,7 +178,7 @@ async function paintArrangement(root,flowers,color=1,firstNew) {
     if (!painters.has(canvas)) {
       const {index,x,y,scale,bend}=canvas.dataset;
       const flower=flowers[index];
-      painters.set(canvas,drawCutting(canvas,flower,flowerName(flower),Number(x),Number(y),Number(scale),color,Number(bend)));
+      painters.set(canvas,drawCutting(canvas,flower,flowerName(flower),Number(x),Number(y),Number(scale),1,Number(bend)));
     }
     return painters.get(canvas);
   });
@@ -348,7 +358,16 @@ export function cottage(page,dialog,notify) {
       <div class="rooms"><button data-room="living" aria-pressed="${!offset}">Living room</button><button data-room="office" aria-pressed="${!!offset}">Office</button></div>
       <div class="cottage-tools"><button data-studio>Dye n' Stain</button><button data-decorate>Decorate</button>
         ${state.tester?'<button data-surprise>Surprise bouquet</button>':''}</div>
-      <p class="muted">Tap a vase to arrange flowers.</p>`;
+      <p class="muted">Tap a vase to arrange flowers.</p>
+      <section class="cottage-plans" aria-label="Planned activities">
+        <h2 class="label">Coming soon</h2>
+        <details><summary>${icon('shop')} Shop</summary>
+          <ul><li>Browse today’s stock</li><li>Buy supplies</li><li>Sell a bouquet</li></ul></details>
+        <details><summary>${icon('laboratory')} Laboratory</summary>
+          <ul><li>Compare plant traits</li><li>Preview a cross</li><li>Record an experiment</li></ul></details>
+        <details><summary>${icon('bakery')} Bakery</summary>
+          <ul><li>Browse recipes</li><li>Bake with fantasy ingredients</li><li>Display a bake in the cottage</li></ul></details>
+      </section>`;
     for (const vase of page.querySelectorAll('.vase')) {
       vase.querySelector('.arrangement > svg path').dataset.surface=`vase${vase.dataset.slot}`;
     }
@@ -361,7 +380,7 @@ export function cottage(page,dialog,notify) {
     page.querySelectorAll('[data-room]').forEach(el=>el.onclick=()=>update({room:el.dataset.room}));
     page.querySelectorAll('[data-slot]').forEach(el=>{
       const index=Number(el.dataset.slot), flowers=house.vases[index];
-      paintArrangement(el,flowers,1,index===placedSlot ? firstNew : undefined);
+      paintArrangement(el,flowers,index===placedSlot ? firstNew : undefined);
       el.setAttribute('aria-label',`${spots[index]}: ${flowers?flowers.map(flowerLabel).join(', '):'Make bouquet'}`);
       el.onclick=()=>flowers?display(index):arrange(index);
     });
@@ -417,7 +436,7 @@ export function cottage(page,dialog,notify) {
         const drying=stage==='Dried'?0:b.drying||pressTime;
         const fibre=fibreFor(b.study);
         const palette=fibre ? fibrePalette(b.study) : b.region || (b.study && b.at!==undefined) ? pressedPalette(b,flowerName(b),1) : undefined;
-        if (pressPetal(state,b,save,{drying,palette,yieldCount:fibre?fibreStems(b):undefined})) display(index);
+        if (pressPetal(state,b,save,{drying,palette,yieldCount:fibre?(b.shoot===undefined?fibreStems(b):1):undefined})) display(index);
       };
       const remove=document.createElement('button');
       remove.textContent='Remove';remove.dataset.remove=position;
@@ -461,58 +480,80 @@ export function cottage(page,dialog,notify) {
       vases[index]=null;update({vases});
     };
   }
-  function arrange(index) {
+  async function arrange(index) {
     const previous=house.vases[index], existing=previous||[];
     const capacity=vaseCapacity-existing.length;
     if (capacity<=0) return;
     const ready=state.beds.filter(b=>b && canCut(state,b));
     if (!ready.length) {
-      dialog('<h2>No blooms ready</h2><p>Wait for regrowth or water thirsty plants. Your vase stays as it is.</p><a class="button" href="#garden">Open garden door</a>');return;
+      dialog('<h2>No blooms ready</h2><p>Grow a plant to full bloom or water a thirsty one.</p><a class="button" href="#garden">Open garden door</a>');return;
     }
-    dialog(`<h2>${previous?'Add cuttings':'Make a bouquet'}</h2><div data-preview></div><p data-count role="status"></p><p>Cut plants regrow from leaf.${ready.some(b=>fibreFor(b.study))?' Cutting fibre plants gives a stem instead of sheets.':''}</p><div class="row flower-picker"></div><button class="primary" data-cut disabled>Cut & place</button>`);
-    const chosen=new Set(), cut=content.querySelector('[data-cut]');
+    dialog(`<h2>${previous?'Add cuttings':'Make a bouquet'}</h2><div data-preview></div><p data-count role="status"></p>
+      <p>Tap to add a stem. Cutting is permanent. The last stem frees its plot.${ready.some(b=>fibreFor(b.study))?' Cut fibre stems give no sheets.':''}</p>
+      <div class="row flower-picker"></div><div class="row"><button data-undo-cut disabled>Undo</button><button class="primary" data-cut disabled>Cut & place</button></div>`);
+    const picker=content.querySelector('.flower-picker');
+    const available=await Promise.all(ready.map(b=>availableStems(b,flowerName(b))));
+    if (!modal.open || !picker.isConnected) return;
+    const chosen=[], counts=ready.map(()=>0), cut=content.querySelector('[data-cut]'), undo=content.querySelector('[data-undo-cut]');
+    function cuttingFor({i,shoot}) {
+      const b=ready[i];
+      return {record:b.record,pressed:b.pressed,cycle:state.lineage[b.record-1].blooms,...(b.study?
+        {study:b.study,thumbnail:b.thumbnail,variant:b.variant,at:b.at,age:b.age,growth:bloom,shoot}:{i:b.i,region:b.region})};
+    }
     function refresh(added=false) {
-      const preview=[...existing,...chosen];
+      const preview=existing.concat(chosen.map(cuttingFor));
       content.querySelector('[data-count]').textContent=`${preview.length} / ${vaseCapacity} cuttings`;
       const tray=content.querySelector('[data-preview]');
       if (added) {
         // Keep earlier drops running if the player selects several plants quickly.
         tray.querySelector('.arrangement > svg').insertAdjacentHTML('beforebegin',cutting(preview.at(-1),preview.length-1,'picker'));
       } else tray.innerHTML=arrangement(preview,'picker');
-      paintArrangement(content,preview,0,added ? preview.length-1 : undefined);
-      cut.disabled=!chosen.size;
-      content.querySelectorAll('[data-stem]').forEach((button,i)=>{
-        const active=chosen.has(ready[i]);
-        button.setAttribute('aria-pressed',active);
-        button.disabled=!active && chosen.size>=capacity;
+      paintArrangement(content,preview,added ? preview.length-1 : undefined);
+      cut.disabled=undo.disabled=!chosen.length;
+      picker.querySelectorAll('[data-stem]').forEach((button,i)=>{
+        const left=available[i]-counts[i];
+        button.toggleAttribute('data-selected',counts[i]>0);
+        button.querySelector('.stem-count').textContent=counts[i]?`+${counts[i]} · ${left} left`:`${left} left`;
+        button.setAttribute('aria-label',`${flowerLabel(ready[i])}, plot ${Number(button.dataset.stem)+1}, ${counts[i]} added, ${left} left`);
+        button.disabled=!left || chosen.length>=capacity;
       });
     }
-    for (const bed of ready) {
+    undo.onclick=()=>{counts[chosen.pop().i]--;refresh();};
+    for (const [i,bed] of ready.entries()) {
       const button=document.createElement('button');
       button.dataset.stem=state.beds.indexOf(bed);
-      button.innerHTML=stem(bed);
-      button.append(flowerLabel(bed));
+      flowerIcon(button,bed);
+      const label=document.createElement('span');label.className='stem-count';
+      button.append(flowerLabel(bed),label);
       button.onclick=()=>{
-        const added=!chosen.delete(bed);
-        if (added) chosen.add(bed);
-        refresh(added);
+        if (counts[i]>=available[i] || chosen.length>=capacity) return;
+        chosen.push({i,shoot:(bed.trimmed||0)+counts[i]});
+        counts[i]++;
+        refresh(true);
       };
-      content.querySelector('.flower-picker').append(button);
+      picker.append(button);
     }
     cut.onclick=()=>{
-      const flowers=[...chosen];
-      if (!flowers.length || flowers.length>capacity || previous!==house.vases[index] ||
-          flowers.some(b=>!state.beds.includes(b) || !canCut(state,b))) return;
-      const additions=flowers.map(b=>({record:b.record,pressed:b.pressed,...(b.study?
-        {study:b.study,thumbnail:b.thumbnail,variant:b.variant,at:b.at,age:b.age,growth:bloom}:{i:b.i,region:b.region})}));
-      house.vases[index]=existing.concat(additions);
-      for (const bed of flowers) {bed.growth=leaf;state.lineage[bed.record-1].cuts++;}
+      if (!chosen.length || chosen.length>capacity || house!==state.cottage || previous!==house.vases[index] ||
+          ready.some((b,i)=>counts[i] && (!state.beds.includes(b) || !canCut(state,b) || counts[i]>available[i]))) return;
+      const beds=state.beds, lineage=state.lineage;
+      house.vases[index]=existing.concat(chosen.map(cuttingFor));
+      state.beds=beds.slice();state.lineage=lineage.slice();
+      for (const [i,bed] of ready.entries()) {
+        if (!counts[i]) continue;
+        const plot=beds.indexOf(bed), id=bed.record-1;
+        state.lineage[id]={...lineage[id],cuts:lineage[id].cuts+counts[i]};
+        if (counts[i]===available[i]) {
+          archive(state,bed,'Cut for vase');
+          state.beds[plot]=null;
+        } else state.beds[plot]={...bed,trimmed:(bed.trimmed||0)+counts[i]};
+      }
       if (!save()) {
-        house.vases[index]=previous;
-        for (const bed of flowers) {bed.growth=bloom;state.lineage[bed.record-1].cuts--;}
+        house.vases[index]=previous;state.beds=beds;state.lineage=lineage;
+        content.querySelector('[data-count]').textContent='Could not save. No stems were cut.';
         return;
       }
-      modal.close();draw(index,existing.length);notify('Bouquet placed. Your plants will regrow.');
+      modal.close();draw(index,existing.length);notify('Bouquet placed.');
     };
     refresh();
   }

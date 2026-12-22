@@ -46,7 +46,7 @@ function validHistory(s) {
   const parents=(list,b)=>list===undefined || (Array.isArray(list) && list.every(id=>matches(id,b)));
   return ['gentle','botanical','evergreen'].includes(s.mode??'gentle') && Array.isArray(history) &&
     history.every((r,k)=>source(r) && count(r.at) && count(r.blooms) && count(r.cuts) && count(r.age??0) && count(r.ended??0) &&
-      [undefined,'Pressed','Cleared','Returned','Drought','Natural death'].includes(r.end) &&
+      [undefined,'Pressed','Cleared','Returned','Drought','Natural death','Cut for vase'].includes(r.end) &&
       (r.parent===0?r.generation===1:matches(r.parent,r) && r.parent<=k && r.generation===history[r.parent-1].generation+1)) &&
     s.beds.every(b=>!b || (linked(b) && [undefined,true,false].includes(b.pressed))) && Object.entries(s.entries).every(([i,e])=>parents(e.parents,{i:Number(i)})) &&
     (s.studies||[]).every(item=>parents(item.parents,{study:item.id})) &&
@@ -66,11 +66,13 @@ function validate(s) {
     typeof s.day === 'string' && (s.lastMonday===undefined || (typeof s.lastMonday==='string' && /^\d{4}-\d{2}-\d{2}$/.test(s.lastMonday))) && Array.isArray(s.claimed) && s.claimed.every(id => /^[wi][a-z0-9]+$/.test(id)) &&
     (!s.position || [s.position.x,s.position.y].every(Number.isFinite)) &&
     (s.lastAdvanced===undefined || count(s.lastAdvanced)) &&
+    (s.keepsakes===undefined || (Array.isArray(s.keepsakes) && s.keepsakes.length<=regionalByKey.size &&
+      new Set(s.keepsakes).size===s.keepsakes.length && s.keepsakes.every(id=>regionalByKey.has(id)))) &&
     (s.moonDraft===undefined || validDrawing(s.moonDraft)) &&
     (s.moonRegrown===undefined || isOriginal(s.moonRegrown)) &&
     (s.studies===undefined || (Array.isArray(s.studies) && s.studies.every(validStudy))) &&
     Array.isArray(s.beds) && s.beds.length === 6 && s.beds.every(b => b === null ||
-      count(b.at) && (b.variant===undefined || count(b.variant)) && validFlower(s,b) && (b.study || typeof b.harvest==='string') &&
+      count(b.at) && (b.variant===undefined || count(b.variant)) && count(b.trimmed??0) && (b.trimmed??0)<6 && validFlower(s,b) && (b.study || typeof b.harvest==='string') &&
       (b.growth===undefined || (count(b.growth) && b.growth<=bloom)) && count(b.water??0) &&
       (b.growthCarry===undefined || (count(b.growthCarry) && b.growthCarry<bloomHours(b))) &&
       (b.wateredOn===undefined || (typeof b.wateredOn==='string' && /^\d{4}-\d{2}-\d{2}$/.test(b.wateredOn))) &&
@@ -80,7 +82,7 @@ function validate(s) {
     (s.cottage===undefined || (['modern','country'].includes(s.cottage.style) &&
       ['living','office'].includes(s.cottage.room) && Array.isArray(s.cottage.vases) && s.cottage.vases.length===4 &&
       s.cottage.vases.every(v=>v===null || (Array.isArray(v) && v.length>=1 && v.length<=vaseCapacity && v.every(b=>validFlower(s,b) && count(b.cutAge??0) &&
-              count(b.variant??0) && count(b.at??0) && count(b.age??0)))))) &&
+              count(b.shoot??0) && (b.shoot??0)<6 && count(b.cycle??0) && count(b.variant??0) && count(b.at??0) && count(b.age??0)))))) &&
     s.entries && !Array.isArray(s.entries) && typeof s.entries === 'object' &&
     Object.entries(s.entries).every(([i,e]) => /^[0-5]$/.test(i) &&
       [e.first,e.seeds,e.kept].every(count) && typeof e.note === 'string');

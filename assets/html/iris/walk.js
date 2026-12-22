@@ -1,7 +1,7 @@
 import { streetMap } from './street-map.js';
 import { fictionalSpots } from './live-trail.js';
 import { plants, fictionalName } from './plants.js';
-import { fieldGuide } from './field-guide.js';
+import { fieldGuide, collectKeepsakes } from './field-guide.js';
 import {metres,reportedArea} from './flora.js';
 import { icon } from './illustrations.js';
 import { floraFeed, localOnlyEnabled } from './flora-feed.js';
@@ -69,10 +69,12 @@ export function walk(root, api) {
   <div data-auto>
     <label><input type="checkbox" data-flora> Auto-discover flora</label>
     <small data-local-mode hidden>Local flora only · Change in Settings</small>
+    <label><input type="checkbox" data-keepsakes> Save place keepsakes on GPS walks</label>
     <details data-notice>
       <summary>Live maps share your area and IP with OpenStreetMap and, when enabled, iNaturalist · Details</summary>
       <p>${tester?'Controls uses one location fix. ':''}Walk follows GPS until you stop or hide the page. OpenStreetMap receives your area and IP. Map tiles may be cached.</p>
       <p>Auto-discovery shares your IP and map position rounded to 0.01° with iNaturalist and loads photos automatically. This browser remembers your choice.</p>
+      <p>Keepsakes save the IDs of cultural reference points within 5 km in your garden and backups, not your GPS fixes.</p>
       <p>Passenger mode collects quietly. ${tester?'Practice finds are fictional and need no GPS.':''}</p>
     </details>
   </div>
@@ -366,6 +368,10 @@ export function walk(root, api) {
       if (!prev || seconds > 15 || speed > 1.5 || coords.speed > 1.5) slowSince = null;
       else if (slowSince === null) slowSince = timestamp;
       else if (timestamp - slowSince >= 15000) travel(false);
+    }
+    if (safe() && get('[data-keepsakes]').checked && (!s.checkedAt || timestamp-s.checkedAt>=5000)) {
+      s.checkedAt=timestamp;
+      collectKeepsakes({coords,timestamp},api.notify);
     }
     const moving=coords.speed>=.3 || speed>=.3;
     walking(safe() && moving ? timestamp+20000 : 0);

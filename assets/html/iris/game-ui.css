@@ -51,6 +51,10 @@ dialog h2,dialog i {overflow-wrap:anywhere}
 dialog details:has(.regional-note) {margin:16px 0;text-align:left}
 dialog details select {display:block;max-width:100%;width:100%;padding:8px;font:inherit}
 .regional-note {font-size:16px;line-height:1.45}
+.place-stamp {float:right;width:88px;aspect-ratio:7/5;border:1px dashed var(--pale);margin:3px 2px 8px 12px;transform:rotate(3deg)}
+[data-keepsake] {display:flow-root}
+[data-keepsake] > summary {min-height:44px}
+[data-keepsake] > .species-study {clear:both}
 [data-collections][hidden] {display:none}
 .collection-filter {gap:5px}
 @media (max-width:410px) {
@@ -84,7 +88,7 @@ dialog details select {display:block;max-width:100%;width:100%;padding:8px;font:
 .gene-paper dd {text-align:right;padding-left:10px;overflow-wrap:anywhere}
 .gene-paper textarea {box-sizing:border-box;width:100%;height:10em;font:13px monospace;margin:8px 0}
 [data-screen=cottage] main {max-width:960px;text-align:center}
-[data-screen=cottage] button[aria-pressed=true],.flower-picker button[aria-pressed=true] {background:var(--ink);color:white}
+[data-screen=cottage] button[aria-pressed=true] {background:var(--ink);color:white}
 .room {position:relative;isolation:isolate}
 .room .interior {display:block;width:100%}
 .room .vase {position:absolute;transform:translateX(-50%);width:16%;min-width:44px;border:none;padding:0;background:none}
@@ -92,6 +96,12 @@ dialog details select {display:block;max-width:100%;width:100%;padding:8px;font:
 .flower-picker {justify-content:center}
 .rooms,.cottage-tools {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:min(100%,340px);margin:12px auto}
 main>.rooms {margin:14px auto 10px}
+.cottage-plans {width:min(100%,340px);margin:24px auto;text-align:left}
+.cottage-plans h2 {text-align:center}
+.cottage-plans details {border-top:1px solid var(--pale)}
+.cottage-plans summary {padding:10px 4px;min-height:44px}
+.cottage-plans .glyph {margin:0 8px 0 4px}
+.cottage-plans ul {margin:0 0 14px;padding-left:44px;font-size:16px;line-height:1.7}
 .rooms button,.cottage-tools button {padding-inline:6px}
 .cottage-tools [data-surprise] {grid-column:1/-1;justify-self:center;padding-inline:17px}
 
@@ -156,11 +166,15 @@ html:has(dialog[open] [data-preview-site]) {background-image:var(--site-preview)
 dialog .arrangement {width:min(200px,70%);margin-top:38px}
 .vase-stems .row {flex-wrap:wrap;gap:6px;padding-block:6px;border-bottom:1px dotted var(--pale)}
 .vase-stems .row span {min-width:110px}
-dialog .flower-picker {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-.flower-picker button {padding:6px 2px;overflow-wrap:anywhere;font-size:14px}
-.flower-picker :is(img,svg) {display:block;width:100%;aspect-ratio:10/7;object-fit:contain}
+dialog .flower-picker {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;align-items:stretch}
+@media (max-width:360px) {dialog .flower-picker {grid-template-columns:repeat(2,minmax(0,1fr))}}
+.flower-picker button {display:flex;flex-direction:column;align-items:center;padding:6px 3px;overflow-wrap:anywhere;font-size:14px;text-wrap:balance}
+.flower-picker button[data-selected] {border-color:var(--ink);background:var(--soft)}
+.flower-picker :is(canvas,svg) {display:block;width:100%;height:auto;aspect-ratio:10/7;object-fit:contain}
 .flower-picker svg {stroke-width:10}
-.flower-picker img {background:white}
+.flower-picker .stem-count {display:block;font-size:13px;margin-top:auto;padding-top:4px}
+.flower-picker button:disabled {opacity:1;border-style:dashed;cursor:default}
+.flower-picker button:disabled .stem-count {color:var(--gray)}
 .pressed-petal {text-align:center;padding:12px;border:1px solid var(--pale);overflow-wrap:anywhere}
 .pressed-petal button {display:block;margin:auto;border:0;text-decoration:underline;text-underline-offset:4px;font-style:italic}
 .pressed-petal input {display:block;margin:8px auto;width:100%;border:none;border-bottom:1px dotted;border-radius:0;font-style:italic}

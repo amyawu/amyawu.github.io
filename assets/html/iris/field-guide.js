@@ -7,8 +7,9 @@ import {icon} from './illustrations.js';
 import {resting,gather} from './forage.js';
 import {fibreFor} from './studio.js';
 import {state, save, studySeeds, regrowOriginal} from './save.js';
-import {isWorld,regionalByKey,regionalGroups,traditions} from './regional.js';
+import {isWorld,regionalByKey,regional} from './regional.js';
 import {speciesStudy} from './study-browser.js';
+import {regionalThumbnail} from './sketch-growth.js';
 
 const labels = ['Meadow','Wetland','Woodland'];
 const obs = id => `https://www.inaturalist.org/observations/${id}`;
@@ -63,31 +64,58 @@ export function moonSketchLink(index) {
   return link;
 }
 
+// Only call with a fresh browser fix, never a map centre, search or sighting.
+export function collectKeepsakes({coords,timestamp},notify) {
+  const {latitude:lat,longitude:lon,accuracy,speed}=coords;
+  if (document.hidden || ![lat,lon,accuracy,timestamp].every(Number.isFinite) ||
+      Math.abs(lat)>90 || Math.abs(lon)>180 || accuracy<0 || accuracy>40 ||
+      Math.abs(Date.now()-timestamp)>20000 || speed>=5) return 'Wait for a better GPS fix while stopped.';
+  const nearby=regional.filter(item=>metres({lat,lon},item)+accuracy<=5000);
+  if (!nearby.length) return 'No cultural landmarks within 5 km.';
+  const previous=state.keepsakes;
+  const found=nearby.filter(item=>!previous?.includes(item.key));
+  if (!found.length) return 'Nearby keepsakes already saved.';
+  // Catalogue order avoids storing a sequence of visits in the garden backup.
+  state.keepsakes=[...(previous||[]),...found.map(item=>item.key)].sort();
+  if (!save()) {
+    if (previous) state.keepsakes=previous;else delete state.keepsakes;
+    return 'Keepsakes not saved. Try again.';
+  }
+  const message=found.length===1?`Saved ${found[0].name}.`:`Saved ${found.length} keepsakes.`;
+  notify?.(message);
+  return message;
+}
+
 // Collections are views of the same records, never extra seeds or duplicate sketches.
 export function journalCollections(root) {
   const items=root.querySelector('[data-collection-items]');
   const filters=add(root,'div','','row collection-filter');
   filters.setAttribute('role','group');filters.setAttribute('aria-label','Journal collections');
   const hint=add(root,'p','','muted');hint.setAttribute('role','status');
-  const library=add(root,'details','','species-study');
-  library.dataset.collections='cultural';
-  add(library,'summary','Browse cultural studies');
-  const pick=add(library,'select');pick.setAttribute('aria-label','Cultural study');
-  pick.add(new Option('Choose a plant and place…',''));
-  for (const [label,items] of regionalGroups()) {
-    const group=add(pick,'optgroup');group.label=label;
-    for (const item of items) group.append(new Option(`${item.name} · ${item.place}`,item.key));
-  }
-  const note=add(library,'div');
-  pick.onchange=()=>{
-    const item=regionalByKey.get(pick.value);
-    note.replaceChildren();
-    if (item) note.append(speciesStudy({id:item.key,name:item.name}));
+  const visit=add(root,'div');
+  const check=add(visit,'button','Save nearby keepsakes');
+  const result=add(visit,'p','','muted');result.setAttribute('role','status');
+  items.addEventListener('keepsakes-checked',()=>{
+    result.textContent='Keepsake removed.';
+    check.focus({preventScroll:true});
+  });
+  check.onclick=()=>{
+    check.disabled=true;
+    result.textContent='Checking your location…';
+    const finish=fix=>{
+      if (!check.isConnected) return;
+      check.disabled=false;
+      if (visit.hidden) {result.textContent='';return;}
+      result.textContent=fix?collectKeepsakes(fix):'Location unavailable. Allow location access and try again.';
+      root.dispatchEvent(new Event('keepsakes-checked'));
+    };
+    if (!navigator.geolocation) return finish();
+    navigator.geolocation.getCurrentPosition(finish,()=>finish(),{enableHighAccuracy:true,maximumAge:0,timeout:12000});
   };
   const moon=add(root,'p','','muted');moon.dataset.moon='';
   const sketch=moonSketchLink();
   sketch.dataset.collections='moon';
-  items.before(filters,sketch,hint,moon,library);
+  items.before(filters,sketch,hint,moon,visit);
   const empty=add(root,'div','','collection-empty');
   empty.hidden=true;
   const suggestions={
@@ -98,7 +126,7 @@ export function journalCollections(root) {
   const views=[
     ['all','All',''],
     ['local','Field','Sketch the real plants you found in Wander.'],
-    ['cultural','Culture','Real plants and how people use, celebrate or remember them.'],
+    ['cultural','Culture','Find keepsakes within 5 km. Save the place, not your GPS coordinates.'],
     ['folklore','✦ Fantasy','Plants invented for IRIS, sometimes inspired by real places and traditions.'],
     ['moon','✦ Pandora','Draw anytime. Each full moon gives you one seed to plant a sketch or grow a variation.']
   ];
@@ -113,6 +141,7 @@ export function journalCollections(root) {
       }
       hint.textContent=description;hint.hidden=!description;
       moon.hidden=key!=='moon';
+      visit.hidden=key!=='cultural';
       empty.hidden=!suggestions[key] || !!items.querySelector(`[data-collections~="${key}"]:not(.grid), [data-collections~="${key}"] .entry`);
       if (!empty.hidden) {
         const [glyph,text,href]=suggestions[key];
@@ -133,26 +162,45 @@ export function bookmarks(root) {
     return section;
   }
   for (const item of studies.filter(item=>typeof item.id==='number')) {
-    const tradition=traditions.get(item.name.trim().toLowerCase());
-    const section=shelf('Field sketch',tradition?'local cultural':'local');
+    const section=shelf('Field sketch','local');
     const row=add(section,'div','','row rule');
     if (item.thumbnail) add(row,'img','','thumb').src=item.thumbnail;
     add(row,'a',item.name,'button').href=`./sketch.html?flora=${item.id}`;
     if (item.photo) row.append(link(obs(item.photo.source),'Photo source ↗'));
     else row.append(link(obs(item.id),'Observation ↗'),` by ${item.credit || 'iNaturalist contributor'}`);
-    if (tradition) add(section,'small','Also in Culture · '+tradition.place);
-    section.append(speciesStudy(item));
+    section.append(speciesStudy(item,{regionalNotes:false}));
   }
-  const collection=studies.filter(item=>regionalByKey.has(item.id));
-  if (collection.length) {
-    const section=shelf('Regional garden · cultural notes','cultural');
-    for (const item of collection) section.append(speciesStudy(item));
+  if (state.keepsakes?.length) {
+    const section=shelf('Place keepsakes','cultural');
+    for (const key of state.keepsakes) {
+      const item=regionalByKey.get(key);
+      const entry=add(section,'details','','species-study');
+      entry.dataset.keepsake=key;
+      add(entry,'summary',`${item.place} · ${item.name}`);
+      const {lat,lon}=item;
+      const stamp=add(entry,'img','','place-stamp');stamp.alt='';
+      entry.ontoggle=()=>{
+        if (entry.open && !stamp.src) stamp.src=regionalThumbnail({id:key,name:item.name},1);
+      };
+      const note=add(entry,'p',item.note+' ','regional-note');
+      note.append(link(item.url,item.source+' ↗'));
+      const map=link(`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=13/${lat}/${lon}`,'View cultural reference point on map ↗');
+      map.setAttribute('aria-label',`Show ${item.place} on OpenStreetMap`);
+      entry.append(map,speciesStudy({id:key,name:item.name},{regionalNotes:false}));
+      add(entry,'button','Forget place').onclick=()=>{
+        if (!confirm(`Remove the ${item.name} keepsake from your journal?`)) return;
+        const previous=state.keepsakes;
+        state.keepsakes=previous.filter(id=>id!==key);
+        if (!save()) {state.keepsakes=previous;return;}
+        root.dispatchEvent(new Event('keepsakes-checked',{bubbles:true}));
+      };
+    }
   }
   for (const item of studies.filter(item=>isWorld(item.id))) {
     const entry=add(root,'details','','species-study');
-    entry.dataset.collections=traditions.has(item.name.trim().toLowerCase())?'cultural':'';
+    entry.dataset.collections='';
     add(entry,'summary','World flora · '+item.name);
-    entry.append(speciesStudy(item));
+    entry.append(speciesStudy(item,{regionalNotes:false}));
   }
   const materials=studies.filter(item=>fibreFor(item.id));
   if (materials.length) {
@@ -186,7 +234,7 @@ export function bookmarks(root) {
     const row = add(section,'div','','row rule');
     row.append(link(obs(item.id),`${item.name} · ${item.date} ↗`));
     if (item.taxonId) row.append(link(taxon(item.taxonId),'Species guide ↗'));
-    row.append(speciesStudy(item));
+    row.append(speciesStudy(item,{regionalNotes:false}));
     add(row,'button','Remove').onclick = () => {
       const previous=state.flora;
       state.flora=previous.filter(e=>e.id!==item.id);

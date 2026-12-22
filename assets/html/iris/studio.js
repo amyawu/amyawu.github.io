@@ -9,7 +9,7 @@ export const fibres=[
   {id:'tuft',name:'Cloudboll',cloth:'Cotton'}
 ];
 export const fibreFor=id=>fibres.find(f=>f.id===id);
-export const fibreStems=bed=>3+((bed.variant??0)>>>8)%3;
+export const fibreStems=bed=>Math.max(0,3+((bed.variant??0)>>>8)%3-(bed.trimmed||0));
 export const sizes={detail:'Detail',normal:'Furniture',large:'Large',site:'Site'};
 export const dyeSize=p=>p.size??(p.site?'site':'normal');
 export const areas={
@@ -27,7 +27,7 @@ export const areas={
 };
 for (let i=0;i<6;i++) areas[`plot${i}`]=[`Plot ${i+1}`,'normal',`.bed[data-plot="${i}"]`];
 for (let i=0;i<4;i++) areas[`vase${i}`]=[`Vase ${i+1}`,'detail'];
-export const glyphs=['wander','garden','journal','cottage','settings','sketch','drop','seed','walk','controls','meadow','pond','grove'];
+export const glyphs=['wander','garden','journal','cottage','settings','sketch','drop','seed','walk','controls','meadow','pond','grove','shop','laboratory','bakery'];
 for (const name of glyphs) areas[`icon-${name}`]=[name[0].toUpperCase()+name.slice(1),'detail',`[data-glyph="${name}"]`];
 for (const part of sharedParts) for (const room of ['living','office']) areas[finishKey(room,part)]=areas[part];
 export const areaSize=key=>areas[key][1]||'normal';
@@ -83,7 +83,7 @@ export function drawFibre(canvas,bed,color,preview=false,cutting=false) {
   const stems=cutting?1:fibreStems(bed);
   canvas.dataset.stems=stems;
   for (let i=0;i<stems;i++) {
-    const side=cutting?0:2*i/(stems-1)-1;
+    const side=stems===1?0:2*i/(stems-1)-1;
     c.save();c.translate(98,123);c.rotate(side*(.47+.12*(stems-3)));
     const h=(19+76*Math.sqrt(t))*(1-.23*Math.abs(side)-(stems>3 && i%2 ? .12 : 0)), bend=(bed.variant%15)-7;
     path(`M0 0Q${bend} ${-h/2} 0 ${-h}`);
