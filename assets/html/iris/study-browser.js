@@ -18,11 +18,11 @@ function recordLine(parent,r) {
   link(line,'GBIF record',`occurrence/${r.key}`);
 }
 
-export function speciesStudy(item) {
+export function speciesStudy(item,{regionalNotes=true}={}) {
   const curated=regionalByKey.get(item.id);
   const name=curated?taxa[item.id]:item.name.trim();
   const root=document.createElement('div');root.className='species-study';
-  if (curated) root.append(regionalNote(curated));
+  if (curated && regionalNotes) root.append(regionalNote(curated));
   if (!name) {
     // Broad names such as bonsai describe a practice, not a single species.
     root.append(culturalLinks(item.name));return root;
@@ -34,7 +34,7 @@ export function speciesStudy(item) {
     if (item.record) recordLine(root,item.record);
   }
   const tradition=!curated && traditions.get(name.toLowerCase());
-  if (tradition) root.append(regionalNote(tradition));
+  if (tradition && regionalNotes) root.append(regionalNote(tradition));
   const profile=anatomyFor(name);
   if (profile) {
     const anatomy=add(root,'details');
@@ -103,7 +103,7 @@ export function worldShelf(state,save,sow) {
     for (const item of items) {
       const card=add(results,'details');
       add(card,'summary',item.name);
-      card.append(speciesStudy(item));
+      card.append(speciesStudy(item,{regionalNotes:!!sow}));
       const actions=add(card,'div');actions.className='row';
       const keep=add(actions,'button',find(item.id)?'In journal':'Save study');
       keep.disabled=!!find(item.id);

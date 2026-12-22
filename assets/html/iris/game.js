@@ -628,7 +628,7 @@ function journal() {
   const items=page.querySelector('[data-collection-items]');
   journalCollections(page);
   const research=worldShelf(state,save);
-  research.dataset.collections='cultural';
+  research.dataset.collections='';
   items.before(research);
   let timer,signature;
   function lunarStatus() {
@@ -646,7 +646,7 @@ function journal() {
     // Keep the live search, cultural reader, filters and scroll position mounted.
     // Edits to a draft or room in another tab need not disturb the reading pane.
     const next=JSON.stringify([state.entries,state.studies?.map(s=>[s.id,s.name,s.seeds,s.thumbnail]),
-      state.flora,state.petals,state.lineage,state.beds.map(b=>b && [b.record,b.dead,b.age])]);
+      state.keepsakes,state.flora,state.petals,state.lineage,state.beds.map(b=>b && [b.record,b.dead,b.age])]);
     if (signature!==next) {
       signature=next;
       const y=window.scrollY;
@@ -658,10 +658,12 @@ function journal() {
   }
   refreshJournal();
   research.addEventListener('study-saved',refreshJournal);
+  page.addEventListener('keepsakes-checked',refreshJournal);
   window.addEventListener('garden-return',refreshJournal);
   document.addEventListener('visibilitychange',lunarStatus);
   return ()=>{
     clearTimeout(timer);
+    page.removeEventListener('keepsakes-checked',refreshJournal);
     window.removeEventListener('garden-return',refreshJournal);
     document.removeEventListener('visibilitychange',lunarStatus);
   };
@@ -670,7 +672,7 @@ function journalItems(items) {
   const entries=known().sort((a,b)=>state.entries[b].first-state.entries[a].first);
   items.innerHTML='<div class="grid" data-collections="folklore"></div>';
   const grid=items.firstElementChild;
-  if (!entries.length && !state.studies?.length && !state.flora?.length) grid.innerHTML=`<section class="empty-journal" data-collections=""><img src="./iris.svg" alt=""><a href="#wander">Find your first plant in Wander →</a></section>`;
+  if (!entries.length && !state.studies?.some(item=>!regionalByKey.has(item.id)) && !state.flora?.length && !state.keepsakes?.length) grid.innerHTML=`<section class="empty-journal" data-collections=""><img src="./iris.svg" alt=""><a href="#wander">Find your first plant in Wander →</a></section>`;
   for (const i of entries) {
     const p = plants[i], e = state.entries[i], card = document.createElement('article');
     card.className = 'panel entry';

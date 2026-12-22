@@ -65,8 +65,21 @@ export function pressPetal(world,plant,save,{drying=pressTime,palette,yieldCount
   const print={...specimen,record:plant.record,at:Date.now(),drying,note:'',palette,loose};
   if (isRegional(plant.study)) print.picked=loose;
   (world.petals??=[]).push(print);
+  // Splitting a bloom between pots and vases must not multiply its dye yield.
+  // Fibre stems are individually harvested for one petal each instead.
+  const cycle=plant.cycle??world.lineage?.[plant.record-1]?.blooms;
+  const siblings=[];
+  if (plant.record && cycle!==undefined && yieldCount===undefined && !isRegional(plant.study)) {
+    const bed=world.beds.find(b=>b?.record===plant.record);
+    if (bed && bed!==plant && !bed.pressed && world.lineage[bed.record-1].blooms===cycle) siblings.push(bed);
+    for (const stem of (world.cottage?.vases||[]).flat()) {
+      if (stem?.record===plant.record && stem.cycle===cycle && stem!==plant && !stem.pressed) siblings.push(stem);
+    }
+  }
+  for (const b of siblings) b.pressed=true;
   plant.pressed=true;
   if (save()) return true;
+  for (const b of siblings) delete b.pressed;
   if (previousPetals) previousPetals.pop(); else delete world.petals;
   if (previousPressed===undefined) delete plant.pressed; else plant.pressed=previousPressed;
   return false;
