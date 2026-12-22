@@ -2,7 +2,7 @@ import {searchPlants,speciesRecords} from './world-flora.js';
 import {culturalLinks} from './cultural-links.js';
 import {anatomyFor} from './anatomy.js';
 import {regionalThumbnail} from './sketch-growth.js';
-import {isWorld,regionalArea,setRegionalArea,regionalByKey,regionalNote,taxa,traditions} from './regional.js';
+import {isWorld,regionalArea,setRegionalArea,regionalByKey,regionalNote,taxa,traditions,inRegion} from './regional.js';
 
 function add(parent,tag,text) {
   const el=document.createElement(tag);
@@ -22,7 +22,8 @@ export function speciesStudy(item,{regionalNotes=true}={}) {
   const curated=regionalByKey.get(item.id);
   const name=curated?taxa[item.id]:item.name.trim();
   const root=document.createElement('div');root.className='species-study';
-  if (curated && regionalNotes) root.append(regionalNote(curated));
+  const tradition=curated || traditions.get(name.toLowerCase());
+  if (regionalNotes && tradition && inRegion(tradition)) root.append(regionalNote(tradition));
   if (!name) {
     // Broad names such as bonsai describe a practice, not a single species.
     root.append(culturalLinks(item.name));return root;
@@ -33,8 +34,7 @@ export function speciesStudy(item,{regionalNotes=true}={}) {
     link(root,'GBIF species',`species/${item.id.slice(5)}`);
     if (item.record) recordLine(root,item.record);
   }
-  const tradition=!curated && traditions.get(name.toLowerCase());
-  if (tradition && regionalNotes) root.append(regionalNote(tradition));
+
   const profile=anatomyFor(name);
   if (profile) {
     const anatomy=add(root,'details');
@@ -161,11 +161,15 @@ export function worldShelf(state,save,sow) {
     const local=()=>search({point:regionalArea(),query:query.value});
     // Do not reuse a previous search area when the player may have travelled.
     status.textContent='Finding your area…';
-    const fail=()=>{if (active===controller) status.textContent='Location unavailable. Enter coordinates or search worldwide.';};
+    const fail=()=>{
+      if (active!==controller || !shelf.isConnected) return;
+      setRegionalArea(null);
+      status.textContent='Location unavailable. Enter coordinates or search worldwide.';
+    };
     try {
-      navigator.geolocation.getCurrentPosition(({coords})=>{
+      navigator.geolocation.getCurrentPosition(({coords,timestamp})=>{
         if (active!==controller || !shelf.isConnected) return;
-        if (setRegionalArea(coords)) local();else fail();
+        if (setRegionalArea(coords,timestamp)) local();else fail();
       },fail,{timeout:10000,maximumAge:0});
     } catch {fail();}
   };

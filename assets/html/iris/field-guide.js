@@ -7,7 +7,7 @@ import {icon} from './illustrations.js';
 import {resting,gather} from './forage.js';
 import {fibreFor} from './studio.js';
 import {state, save, studySeeds, regrowOriginal} from './save.js';
-import {isWorld,regionalByKey,regional} from './regional.js';
+import {isWorld,regionalByKey,nearbyTraditions} from './regional.js';
 import {speciesStudy} from './study-browser.js';
 import {regionalThumbnail} from './sketch-growth.js';
 
@@ -65,12 +65,9 @@ export function moonSketchLink(index) {
 }
 
 // Only call with a fresh browser fix, never a map centre, search or sighting.
-export function collectKeepsakes({coords,timestamp},notify) {
-  const {latitude:lat,longitude:lon,accuracy,speed}=coords;
-  if (document.hidden || ![lat,lon,accuracy,timestamp].every(Number.isFinite) ||
-      Math.abs(lat)>90 || Math.abs(lon)>180 || accuracy<0 || accuracy>40 ||
-      Math.abs(Date.now()-timestamp)>20000 || speed>=5) return 'Wait for a better GPS fix while stopped.';
-  const nearby=regional.filter(item=>metres({lat,lon},item)+accuracy<=5000);
+export function collectKeepsakes(fix,notify) {
+  const nearby=nearbyTraditions(fix);
+  if (!nearby) return 'Wait for a better GPS fix while stopped.';
   if (!nearby.length) return 'No cultural landmarks within 5 km.';
   const previous=state.keepsakes;
   const found=nearby.filter(item=>!previous?.includes(item.key));
