@@ -105,7 +105,10 @@ function grow(world,bed,duration,rate=1) {
   bed.growth=Math.min(bloom,before+Math.floor(units/hours));
   if (bed.growth<bloom && units%hours) bed.growthCarry=units%hours;
   else delete bed.growthCarry;
-  if (before<bloom && bed.growth===bloom) delete bed.pressed;
+  if (before<bloom && bed.growth===bloom) {
+    delete bed.pressed;
+    delete bed.pollenUsed;
+  }
   bed.water=bed.growth===bloom?0:(bed.water||0)-extra;
   const record=world.lineage?.[bed.record-1];
   if (record && before<bloom && bed.growth===bloom) record.blooms++;

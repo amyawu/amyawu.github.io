@@ -49,7 +49,7 @@ export const plants = [
       M512 465 Q547 407 638 385 L698 345 M561 419 L591 379 M589 402 L630 401
       M487 590 Q420 520 374 541 Q407 588 487 590 L400 552
       M543 244 C550 304 463 321 440 266 C416 199 526 171 543 244 Z
-      ${whorl(491,251,13,`M-11 -53 C-36 -89 -27 -140 -15 -174 L1 -151 L16 -169 Q39 -106 11 -53 M0 -62 Q-9 -98 0 -132 M10 -84 L14 -112`)}
+      ${whorl(491,251,13,`M-11 -49 C-36 -89 -27 -140 -15 -174 L1 -151 L16 -169 Q39 -106 11 -49 M0 -62 Q-9 -98 0 -132 M10 -84 L14 -112`)}
       ${whorl(491,251,12,'M-6 -35 Q0 -50 6 -35 Q0 -23 -6 -35')}
       ${whorl(491,251,7,'M-4 -18 Q0 -26 5 -18 L0 -13 Z',0.2)} M486 251 Q490 240 497 251 Q491 261 486 251`
   },
@@ -58,21 +58,26 @@ export const plants = [
     name: 'Tidecup', latin: 'Lacunella lunata',
     clue: 'Look for a crescent cut out of the floating pad.',
     note: 'Tiny pond skaters rest in the notch where the leaf meets its stem.',
-    blossom: `M487 368 Q436 321 478 239 Q493 212 493 138 Q569 220 514 346
-      M478 327 Q511 286 500 201 M450 275 Q378 210 365 184 Q357 263 388 316
-      M531 239 Q577 209 625 163 Q641 266 596 301 M553 263 Q590 229 605 201
-      M475 362 Q443 263 282 235 Q311 367 459 386 M322 266 Q400 299 429 344
-      M509 352 Q566 265 714 247 Q667 365 538 388 M564 342 Q600 302 673 269
-      M470 397 C360 409 309 343 232 330 Q349 292 470 397 M301 337 L390 367
-      M514 400 Q616 312 756 320 Q663 403 514 400 M596 375 Q641 348 696 338
-      M490 422 C412 411 390 352 371 305 Q480 313 490 422 Q512 321 618 315 C590 374 559 418 490 422
-      M407 331 Q467 369 490 422 Q518 375 578 340 M451 389 L426 363 M527 395 L555 370`,
-    get path() {return `${this.blossom}
-      M484 422 Q478 465 447 492 M499 422 Q498 464 461 495
-      M474 445 C339 409 143 460 177 526 C206 585 384 577 453 563 L397 515 Q590 571 729 523 C819 481 643 425 497 445
+    // Back to front, rooted at the same point as the cutting's stem.
+    petals: [
+      'C402 319 462 240 501 145 C564 253 573 331 490 422',
+      'C367 357 397 290 349 194 C464 231 508 316 490 422',
+      'C472 308 546 228 635 183 C605 292 633 368 490 422',
+      'C352 412 328 300 258 248 C390 250 465 308 490 422',
+      'C523 306 621 244 726 246 C647 318 627 416 490 422',
+      'C359 429 310 353 217 342 C315 295 428 339 490 422',
+      'C563 333 657 302 761 332 C671 353 630 430 490 422',
+      'C422 421 389 387 363 347 C423 364 470 352 497 329 C533 357 575 352 616 341 C592 390 556 421 490 422'
+    ].map(curve=>`M490 422 ${curve}Z`),
+    veins:`M487 391 Q494 378 496 356 M466 394 Q448 383 426 374 M512 394 Q535 380 557 372
+      M496 286 Q506 251 501 215 M399 312 Q367 289 333 281 M579 313 Q617 284 654 277`,
+    get blossom() {return [...this.petals,this.veins].join(' ');},
+    get path() {return `${this.blossom} ${this.pond}`;},
+    pond:`M490 422 Q482 480 397 515 M490 422 Q505 487 397 515
+      M485 452 C339 409 143 460 177 526 C206 585 384 577 453 563 L397 515 Q590 571 729 523 C819 481 643 425 492 452
       M397 515 Q304 527 213 510 M397 515 Q296 501 266 473 M397 515 L340 553 M397 515 L345 462 M397 515 Q514 471 690 475 M397 515 Q575 519 691 506
       M566 504 L638 490 M524 482 L582 461 M269 519 L239 535
-      M125 540 Q144 561 208 563 M304 601 Q415 612 537 582 M564 565 Q746 562 810 516 M733 540 L774 530 M194 448 Q241 430 314 431`;}
+      M125 540 Q144 561 208 563 M304 601 Q415 612 537 582 M564 565 Q746 562 810 516 M733 540 L774 530 M194 448 Q241 430 314 431`
   },
   {
     name: 'Whisperrush', latin: 'Susurraria duplex',
@@ -142,9 +147,28 @@ export const plants = [
   }
 ];
 
+export function plateOutline(plant) {
+  if (!plant.petals) return `<path d="${plant.path}"/>`;
+  return plant.petals.map(d=>`<path d="${d}" fill="var(--paper,white)"/>`).join('')+
+    `<path d="${plant.veins} ${plant.pond}"/>`;
+}
+
+// The sketch matcher reads alpha, so erase hidden lines rather than filling them white.
+export function plateTracer(plant) {
+  const petals=plant.petals?.map(d=>new Path2D(d))??[];
+  const lines=new Path2D(plant.petals?plant.pond+' '+plant.veins:plant.path);
+  return ctx=>{
+    for (const petal of petals) {
+      ctx.save();ctx.globalCompositeOperation='destination-out';ctx.fill(petal);ctx.restore();
+      ctx.stroke(petal);
+    }
+    ctx.stroke(lines);
+  };
+}
+
 export function art(i) {
   const plant = plants[i] ?? plants[0];
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 700" width="100%" role="img" aria-label="${plant.name}" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="${plant.path}"/></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 700" width="100%" role="img" aria-label="${plant.name}" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${plateOutline(plant)}</svg>`;
 }
 
 export function sketchKey(i) {

@@ -1,4 +1,4 @@
-import {plants, sketchKey, fictionalName} from './plants.js';
+import {plants, sketchKey, fictionalName, plateTracer} from './plants.js';
 
 import {state as world, save, plantStudy, plantOriginal, studySeeds, readDraft, unreadable} from './save.js';
 import {moonSeed,isOriginal} from './moon.js';
@@ -23,7 +23,7 @@ pen.lineCap = pen.lineJoin = 'round';
 const byId = id => document.getElementById(id);
 const bonus = byId('bonus'), guide = byId('guide'), message = byId('message');
 const key = sketchKey(id);
-const flower = plant.path ? new Path2D(plant.path) : null;
+const traceFlower = plant.path ? plateTracer(plant) : null;
 byId('plate').textContent = study?'FIELD SKETCH':fictionalName(`FANTASY / 0${id+1}`);
 byId('species').textContent = plant.name;
 const intro=byId('intro');
@@ -206,7 +206,7 @@ function display() {
   else if (guide.checked) {
     view.strokeStyle = '#b4b4b4';
     view.lineWidth = 4;
-    view.stroke(flower);
+    if (traceFlower) traceFlower(view);
   }
   view.drawImage(ink, 0, 0);
   if (showCursor) {
@@ -368,7 +368,7 @@ function mask(reference) {
   sample.height = 100;
   const ctx = sample.getContext('2d');
   ctx.scale(1/7, 1/7);
-  if (reference) { ctx.lineWidth = 4; ctx.stroke(flower); }
+  if (reference) { ctx.lineWidth = 4; traceFlower(ctx); }
   else ctx.drawImage(ink, 0, 0);
   const pixels = ctx.getImageData(0, 0, 140, 100).data;
   const marks = new Set();
