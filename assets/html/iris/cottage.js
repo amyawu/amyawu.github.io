@@ -3,10 +3,10 @@ import {availableStems,drawCutting,drawStudy,pressedPalette} from './sketch-grow
 import {regional,regionalByKey} from './regional.js';
 import {ready as canCut,bloom,hour,pressTime,vaseLife,freshness} from './growth.js';
 import {archive,washes,sketchHue,plantName,plantLabel,pressPetal,petalRange} from './herbarium.js';
-import {plants} from './plants.js';
+import {plants,plateOutline} from './plants.js';
 
 import {folklorePattern,inspiration} from './heritage.js';
-import {tintRoom,drawFibre,fibreFor,fibrePalette,fibreStems} from './studio.js';
+import {blend,tintRoom,drawFibre,fibreFor,fibrePalette,fibreStems} from './studio.js';
 import {workshop} from './decorate.js';
 import {roomArt,ledges} from './cottage-art.js';
 import {icon} from './illustrations.js';
@@ -28,9 +28,14 @@ function randomBouquet(size,previous) {
   });
   return {flowers,signature:signature()};
 }
+function plate(b) {
+  const host=b.traits?.host;
+  return host?.i===undefined?b:{...b,...host,study:undefined};
+}
 function flowerIcon(button,bed) {
+  bed=plate(bed);
   if (!bed.study) {
-    button.innerHTML=washedFlower(bed.i,1,bed.region);
+    button.innerHTML=washedFlower(bed.i,1,bed.region,bed.traits?.petals);
     button.firstChild.setAttribute('aria-hidden','true');
     return;
   }
@@ -75,23 +80,23 @@ function cutStem(b,bend) {
 
 // The plates are pen drawings: closing every open curve paints wedges across
 // stems and veins. Select silhouettes separately from their detail strokes.
-function cuttingLayers(i,path) {
+function cuttingLayers(i,path,petalsOnly=false) {
   const parts=path.match(/M[^M]+/g);
   const pick=(...indices)=>indices.map(j=>parts[j]).join(' ');
   const head=new Set();
-  let leaves='',petals='';
+  let leaves='',petals='',detail='';
   if (i===0) {
     for (const j of [1,2,3,4,8,9,10,11,12,13,14,15]) head.add(j);
     // The final quadratic on each leaf is its midrib, not its edge.
     leaves=[5,6].map(j=>parts[j].slice(0,parts[j].lastIndexOf('Q'))).join(' ');
-    petals=pick(1,8,15);
+    petals=petalsOnly?pick(1):pick(1,8,15);
+    if (petalsOnly) detail=pick(8,15);
   } else if (i===1) {
     for (let j=12;j<parts.length;j++) head.add(j);
     leaves=pick(2,7,11);
-    petals=pick(12,...Array.from({length:13},(_,j)=>13+3*j));
-  } else if (i===2) {
-    parts.forEach((_,j)=>head.add(j));
-    petals=pick(0,2,3,5,7,9,11,13);
+    petals=pick(...(petalsOnly?[]:[12]),...Array.from({length:13},(_,j)=>13+3*j));
+    if (petalsOnly) detail=pick(12);
+
   } else if (i===3) {
     for (let j=2;j<26;j++) if (j!==13 && j!==14) head.add(j);
     leaves=pick(26,28,30,32,34);
@@ -102,44 +107,65 @@ function cuttingLayers(i,path) {
     // The hanging husk is drawn separately, in front of these leaves.
     leaves=pick(2,8,11,19,24,28);
   }
-  return {leaves,petals,stem:parts.filter((_,j)=>!head.has(j)).join(' '),
+  return {leaves,petals,detail,stem:parts.filter((_,j)=>!head.has(j)).join(' '),
     bloom:parts.filter((_,j)=>head.has(j)).join(' ')};
 }
 
-function cuttingWash(b,path) {
+function cuttingWash(b,path,garden=false) {
   const pattern=folklorePattern(b.region);
   const [ink,pigment,motif]=pattern || washes[b.i];
   const id=`wash-${++washId}`;
-  const layers=cuttingLayers(b.i,path);
+
   const tile=pattern?`<defs><pattern id="${id}" width="64" height="48" patternUnits="userSpaceOnUse"><path d="${motif}" stroke="${ink}" stroke-width="5" fill="none"/></pattern></defs>`:'';
-  const tint=`color-mix(in srgb, ${pigment} 38%, var(--paper))`;
+  const cross=b.traits?.petals;
+
+  const original=`color-mix(in srgb, ${pigment} 38%, var(--paper))`;
+  const tint=cross?blend(cross):original;
   const leaf=b.i===4?tint:'color-mix(in srgb, #72a67a 34%, var(--paper))';
 
+  const plant=plants[b.i];
+  if (plant.petals) {
+    // Opaque front petals cover the hidden edges of the petals behind them.
+    const petals=plant.petals.map(d=>`<path d="${d}"/>`).join('');
+    return `${tile}<g data-ink="petals" stroke="${ink}" fill="${tint}">${petals}</g>
+      ${pattern?`<path d="${plant.petals.join(' ')}" fill="url(#${id})" stroke="none"/>`:''}
+      <path data-ink="bloom" d="${plant.veins}" fill="none" stroke="${ink}"/>`;
+  }
+  const layers=cuttingLayers(b.i,plant.fruit?path.replace(plant.fruit,''):path,!!cross);
   const line=(key,stroke,fill='none')=>layers[key]?`<path data-ink="${key}" d="${layers[key]}" stroke="${stroke}" fill="${fill}"/>`:'';
-  if (b.i===5) return `${tile}<path data-ink="leaves" data-tint="${tint}" fill="${leaf}" stroke="none"/>${line('stem','#356344')}`;
+  if (plant.fruit) {
+    if (!garden) return `${tile}<path data-ink="leaves" data-tint="${tint}" fill="${leaf}" stroke="none"/>${line('stem','#356344')}`;
+    const husk=plant.fruit.split('M',3).join('M')+'Z';
+    return `${tile}${line('leaves','none',leaf)}${line('stem','#356344')}
+      <path data-ink="petals" d="${husk}" fill="${tint}" stroke="none"/>
+      ${pattern?`<path d="${husk}" fill="url(#${id})" stroke="none"/>`:''}
+      <path d="${plant.fruit}" fill="none" stroke="${pattern?ink:'#b33d19'}"/>`;
+  }
   return `${tile}${line('leaves','none',leaf)}${line('stem',b.i===4?ink:'#356344')}
-    ${line('petals','none',tint)}${line('bloom',ink)}
-    ${pattern?line(b.i===4?'leaves':'petals','none',`url(#${id})`):''}`;
+    ${line('detail','none',original)}${line('petals','none',tint)}${line('bloom',ink)}
+    ${pattern?line(b.i===4?'leaves':'petals','none',`url(#${id})`)+line('detail','none',`url(#${id})`):''}`;
 }
 
-export function washedFlower(i,color=1,region) {
+export function washedFlower(i,color=1,region,cross) {
   const title=folklorePattern(region)?inspiration(region,i).title:plants[i].name;
-  return `<svg viewBox="0 0 980 700" role="img" aria-label="${title}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
-    ${wash(i,color,region,plants[i].path)}</svg>`;
+  const plant=plants[i];
+  const drawing=layeredFlower(i,plant,color,region,cross);
+  return `<svg viewBox="0 0 980 700" role="img" aria-label="${title}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">${drawing}</svg>`;
 }
 
-function wash(i,color,region,path) {
-  const pattern=folklorePattern(region);
-  const [top,petals,motif]=pattern || washes[i];
-  const split=washes[i][2];
-  const base=i===5?'#b33d19':'#356344';
-  const id=`wash-${++washId}`;
-  return `<defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="${top}"/><stop offset="${split-8}%" stop-color="${petals}"/><stop offset="${split+8}%" stop-color="${base}"/></linearGradient></defs>
-    ${color<1?`<path d="${path}" stroke="currentColor" fill="none" opacity="${1-color}"/>`:''}
-    <path d="${path}" opacity="${color}" stroke="url(#${id})" fill="url(#${id})" fill-opacity=".48"/>
-    ${pattern?`<defs><pattern id="${id}-motif" width="64" height="48" patternUnits="userSpaceOnUse"><path d="${motif}" stroke="${top}" stroke-width="6" fill="none"/></pattern></defs>
-      <path d="${path}" fill="url(#${id}-motif)" opacity="${.65*color}"/>`:''}`;
+// Use the same petal silhouettes as the vase. Only the garden includes Tidecup's pad.
+function layeredFlower(i,plant,color,region,cross) {
+  const path=plant.blossom??plant.path;
+  let pond='';
+  if (plant.blossom) {
+    const water=plant.pond, pad=water.match(/M[^M]+/g)[2];
+    pond=`<path data-ink="pad" d="${pad}" fill="color-mix(in srgb, #72a67a 34%, var(--paper))"/>
+      <path data-ink="water" d="${water}" fill="none" stroke="#356344"/>`;
+  }
+  const ink=color<1?`<g stroke="currentColor" fill="none" opacity="${1-color}">${plateOutline(plant)}</g>`:'';
+  return `${ink}<g opacity="${color}">${pond}${cuttingWash({i,region,traits:{petals:cross}},path,true)}</g>`;
 }
+
 
 // Fill the vase progressively. A new cutting must not re-sort existing stems
 // across the neck or change their size, even when starting the front layer.
@@ -149,9 +175,10 @@ function wash(i,color,region,path) {
 const slots=[[-17,94,-2],[20,84,2],[-39,76,-5.6],[42,76,5.6],[2,107,.65],
   [-16,61,-3.8],[17,54,3.8],[-34,61,-7.4],[35,59,7.4],[-2,63,-.65]];
 function cutting(b,index,mode) {
+  const stage=mode==='surprise'?'':freshness(state,b);
+  b=plate(b);
   const [dx,dy]=slots[index], scale=index<5 ? 1 : .72;
   const generated=b.study && (b.at!==undefined || b.variant!==undefined);
-  const stage=mode==='surprise'?'':freshness(state,b);
   const age=({Open:.08,Withering:.32,Drying:.4,Dried:.48})[stage]??0;
   const weight=b.study ? .105 : [.10,.14,.12,.05,.07,.15][b.i];
   const angle=Math.atan2(dx,dy);
@@ -168,6 +195,7 @@ function arrangement(flowers,mode='vase') {
 }
 const painters=new WeakMap(), retargets=new WeakMap();
 async function paintArrangement(root,flowers,firstNew) {
+  flowers=(flowers||[]).map(plate);
   const vase=root.querySelector('.arrangement');
   const moving=firstNew!==undefined && vase.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const stems=[...vase.querySelectorAll('[data-cutting]')];
@@ -249,7 +277,7 @@ function hangingPath(flower) {
 
 function paintHanging(head,ink) {
   if (typeof ink!=='string') return paintLantern(head,ink);
-  const layers=cuttingLayers(0,ink);
+  const layers=cuttingLayers(0,ink,!!head.querySelector('[data-ink="detail"]'));
   for (const layer of head.querySelectorAll(':scope > path')) layer.setAttribute('d',layers[layer.dataset.ink]??ink);
 }
 
@@ -338,8 +366,12 @@ function settle(el,flower,incoming,track,paint) {
   update();
 }
 
+export function household() {
+  return state.cottage??={style:'country',room:'living',vases:[null,null,null,null]};
+}
+
 export function cottage(page,dialog,notify) {
-  const house=state.cottage??={style:'country',room:'living',vases:[null,null,null,null]};
+  const house=household();
   const modal=document.querySelector('dialog');
   const content=modal.querySelector('section');
   function update(changes) {
@@ -357,14 +389,14 @@ export function cottage(page,dialog,notify) {
       </div>
       <div class="rooms"><button data-room="living" aria-pressed="${!offset}">Living room</button><button data-room="office" aria-pressed="${!!offset}">Office</button></div>
       <div class="cottage-tools"><button data-studio>Dye n' Stain</button><button data-decorate>Decorate</button>
+        <a class="button lab-link" href="#laboratory">${icon('laboratory')} Laboratory</a>
         ${state.tester?'<button data-surprise>Surprise bouquet</button>':''}</div>
       <p class="muted">Tap a vase to arrange flowers.</p>
       <section class="cottage-plans" aria-label="Planned activities">
         <h2 class="label">Coming soon</h2>
         <details><summary>${icon('shop')} Shop</summary>
           <ul><li>Browse today’s stock</li><li>Buy supplies</li><li>Sell a bouquet</li></ul></details>
-        <details><summary>${icon('laboratory')} Laboratory</summary>
-          <ul><li>Compare plant traits</li><li>Preview a cross</li><li>Record an experiment</li></ul></details>
+
         <details><summary>${icon('bakery')} Bakery</summary>
           <ul><li>Browse recipes</li><li>Bake with fantasy ingredients</li><li>Display a bake in the cottage</li></ul></details>
       </section>`;
@@ -498,7 +530,7 @@ export function cottage(page,dialog,notify) {
     function cuttingFor({i,shoot}) {
       const b=ready[i];
       return {record:b.record,pressed:b.pressed,cycle:state.lineage[b.record-1].blooms,...(b.study?
-        {study:b.study,thumbnail:b.thumbnail,variant:b.variant,at:b.at,age:b.age,growth:bloom,shoot}:{i:b.i,region:b.region})};
+        {study:b.study,thumbnail:b.thumbnail,variant:b.variant,traits:b.traits,at:b.at,age:b.age,growth:bloom,shoot}:{i:b.i,region:b.region})};
     }
     function refresh(added=false) {
       const preview=existing.concat(chosen.map(cuttingFor));

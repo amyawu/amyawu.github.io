@@ -2,7 +2,7 @@ import {plants, sketchKey} from './plants.js';
 import {gardenClock,bloom,bloomHours} from './growth.js';
 import {register,petalRange} from './herbarium.js';
 import {normalizeStudio,validStudio,fibreFor,tintSite} from './studio.js';
-import {regionalByKey,isRegional,isWorld} from './regional.js';
+import {regionalByKey,isRegional,isWorld,isHybrid,canInherit} from './regional.js';
 import {validWorldStudy} from './world-flora.js';
 import {isOriginal,moonSeed} from './moon.js';
 import {folklorePattern} from './heritage.js';
@@ -22,6 +22,20 @@ function validDrawing(item) {
       typeof s?.erase==='boolean' && Array.isArray(s.points) && s.points.length && s.points.every(p=>
         Array.isArray(p) && p.length===2 && p.every(Number.isFinite)));
 }
+function validCross(item) {
+  const {host,petals,trimmed=0}=item.traits;
+  if (!count(trimmed) || trimmed>=6 || (trimmed && host?.study===undefined)) return false;
+  if (!host && !petals) return true; // Original whole-plant hybrids.
+  if (!host || !Array.isArray(petals) || petals.length!==2 ||
+      !petals.every(c=>typeof c==='string' && /^#[a-f0-9]{6}$/i.test(c))) return false;
+  if (host.study===undefined) return species(host.i) && host.i!==4 &&
+    (host.region===undefined || !!folklorePattern(host.region));
+  if (host.hue!==undefined && (!count(host.hue) || host.hue>=360)) return false;
+  if (host.i!==undefined || !count(host.at) || (host.variant!==undefined && !count(host.variant)) ||
+      typeof host.name!=='string') return false;
+  if (isOriginal(host.study) || count(host.study)) return png(item.thumbnail);
+  return isRegional(host.study) || !!fibreFor(host.study) || isHybrid(host.study);
+}
 function validStudy(item) {
   if (item?.seeds!==undefined && !count(item.seeds)) return false;
   const fibre=fibreFor(item?.id);
@@ -29,6 +43,10 @@ function validStudy(item) {
   if (regionalByKey.has(item?.id)) return item.name===regionalByKey.get(item.id).name;
   if (isWorld(item?.id)) return validWorldStudy(item) && count(item.seeds);
   if (isOriginal(item?.id)) return validDrawing(item) && !!item.name.trim() && png(item.thumbnail) && count(item.seeds);
+  if (isHybrid(item?.id)) return count(item.seeds) && typeof item.name==='string' && item.name.length<=64 &&
+    Array.isArray(item.donors) && item.donors.length===2 && item.donors[0]!==item.donors[1] &&
+    canInherit(item.traits?.kind) &&
+    count(item.traits.hue) && item.traits.hue<360 && validCross(item);
   const photo=item?.photo;
   return count(item?.id) && item.id>0 && typeof item.name==='string' &&
     (photo===null ? typeof item.credit==='string' :
@@ -49,7 +67,8 @@ function validHistory(s) {
       [undefined,'Pressed','Cleared','Returned','Drought','Natural death','Cut for vase'].includes(r.end) &&
       (r.parent===0?r.generation===1:matches(r.parent,r) && r.parent<=k && r.generation===history[r.parent-1].generation+1)) &&
     s.beds.every(b=>!b || (linked(b) && [undefined,true,false].includes(b.pressed))) && Object.entries(s.entries).every(([i,e])=>parents(e.parents,{i:Number(i)})) &&
-    (s.studies||[]).every(item=>parents(item.parents,{study:item.id})) &&
+    (s.studies||[]).every(item=>parents(item.parents,{study:item.id}) &&
+      (!isHybrid(item.id) || item.donors.every(id=>count(id) && id>0 && id<=history.length))) &&
     (s.cottage?.vases||[]).every(v=>!v || v.every(b=>linked(b) && count(b.drying??0) && count(b.freshWater??0) &&
       [undefined,true,false].includes(b.pressed) && [undefined,true,false].includes(b.refreshed))) &&
     (s.petals===undefined || (Array.isArray(s.petals) && s.petals.every(p=>source(p) && linked(p) && count(p.at) && count(p.drying) && count(p.loose??0) && (p.loose??0)<=(p.picked??Math.max(5,petalRange(p)[1])) &&
@@ -57,7 +76,8 @@ function validHistory(s) {
           (p.palette===undefined || (Array.isArray(p.palette) && p.palette.length===3 && p.palette.every(c=>typeof c==='string' && /^#[0-9a-f]{6}$/i.test(c)))))));
 }
 function validFlower(s,b) {
-  return b && (b.study!==undefined ? png(b.thumbnail) && s.studies?.some(item=>item.id===b.study) :
+  return b && (b.study!==undefined ? png(b.thumbnail) && s.studies?.some(item=>item.id===b.study &&
+    (!isHybrid(b.study) || JSON.stringify(b.traits)===JSON.stringify(item.traits))) :
     species(b.i) && s.entries[b.i]);
 }
 function validate(s) {
@@ -70,11 +90,13 @@ function validate(s) {
       new Set(s.keepsakes).size===s.keepsakes.length && s.keepsakes.every(id=>regionalByKey.has(id)))) &&
     (s.moonDraft===undefined || validDrawing(s.moonDraft)) &&
     (s.moonRegrown===undefined || isOriginal(s.moonRegrown)) &&
-    (s.studies===undefined || (Array.isArray(s.studies) && s.studies.every(validStudy))) &&
+    (s.studies===undefined || (Array.isArray(s.studies) && s.studies.every(validStudy) &&
+          new Set(s.studies.map(item=>item.id)).size===s.studies.length)) &&
     Array.isArray(s.beds) && s.beds.length === 6 && s.beds.every(b => b === null ||
       count(b.at) && (b.variant===undefined || count(b.variant)) && count(b.trimmed??0) && (b.trimmed??0)<6 && validFlower(s,b) && (b.study || typeof b.harvest==='string') &&
       (b.growth===undefined || (count(b.growth) && b.growth<=bloom)) && count(b.water??0) &&
       (b.growthCarry===undefined || (count(b.growthCarry) && b.growthCarry<bloomHours(b))) &&
+      (b.pollenUsed===undefined || b.pollenUsed===true) &&
       (b.wateredOn===undefined || (typeof b.wateredOn==='string' && /^\d{4}-\d{2}-\d{2}$/.test(b.wateredOn))) &&
       count(b.age??0) && count(b.dry??0) && [undefined,'drought','age'].includes(b.dead)) &&
     validStudio(s.studio) && (s.regrow===undefined || (s.regrow && typeof s.regrow==='object' && !Array.isArray(s.regrow) && Object.entries(s.regrow).every(([id,t])=>/^[wil][a-z0-9]+$/.test(id) && count(t)))) &&
@@ -194,9 +216,15 @@ export function plantStudy(item,index=state.beds.indexOf(null),makeThumbnail) {
   const regional=isRegional(item.id) && !item.seeds;
   if (!item.seeds && !(regional && state.regionalSeeds)) return false;
   const variant=crypto.getRandomValues(new Uint32Array(1))[0];
-  const thumbnail=makeThumbnail?makeThumbnail(item,variant):item.thumbnail;
+  const thumbnail=isHybrid(item.id) && item.thumbnail ? item.thumbnail :
+      makeThumbnail?makeThumbnail(item,variant):item.thumbnail;
   if (!thumbnail) return false;
-  return sow(item,index,{study:item.id,thumbnail,variant,at:Date.now(),growth:0},regional);
+  const bed={study:item.id,thumbnail,variant,at:Date.now(),growth:0};
+  if (isHybrid(item.id)) {
+    bed.traits=item.traits;
+    if (item.traits.trimmed) bed.trimmed=item.traits.trimmed;
+  }
+  return sow(item,index,bed,regional);
 }
 export function plantOriginal(draft,index=state.beds.indexOf(null)) {
   const seed=moonSeed(state);

@@ -47,7 +47,7 @@ export function architecture(kind,random,shape) {
   return {stems,tree,rosette,cactus};
 }
 
-export function paintBotanical(ctx,shape,t,colors,seedHead,pendants) {
+export function paintBotanical(ctx,shape,t,colors,seedHead,pendants,petals=colors) {
   const {kind,plan,lean,bend,leaves}=shape;
   const {ink,base,tip,wash}=colors;
   const {stems,tree,rosette,cactus}=plan;
@@ -100,7 +100,7 @@ export function paintBotanical(ctx,shape,t,colors,seedHead,pendants) {
     if (kind==='tulip') {
       for (const [i,p] of rings[0].entries()) {
         const a=i?Math.ceil(i/2)*(i%2?1:-1)*.31:0;
-        at(0,5,a,p.reach,()=>path(`M0 0Q${-r} -3 ${r*p.skew} ${-r*1.6}Q${r} -4 0 0Z`,i%2?tip:base));
+        at(0,0,a,p.reach,()=>path(`M0 0Q${-r} -3 ${r*p.skew} ${-r*1.6}Q${r} -4 0 0Z`,i%2?petals.tip:petals.base));
       }
       return;
     }
@@ -114,12 +114,12 @@ export function paintBotanical(ctx,shape,t,colors,seedHead,pendants) {
       at(0,0,a,1,()=>{
         const d=pointed?`M0 0Q${-w} ${-.44*h} ${dx} ${-h}Q${w} ${-.44*h} 0 0Z`:
           `M0 0C${-w} ${-h*.4} ${-w} ${-h} ${dx} ${-h}C${w} ${-h} ${w} ${-h*.4} ${round?w*.3:0} 0Z`;
-        path(d,(j+k)%3===0?base:tip);
+        path(d,(j+k)%3===0?petals.base:petals.tip);
       });
     }));
     if (rosette) return;
     if (kind==='orchid') {
-      path(`M0 0C${-r*.15} ${r*.6} ${-r*.69} ${r*.67} ${-r*.31} ${r}Q0 ${r*.85} ${r*.31} ${r}C${r*.69} ${r*.67} ${r*.15} ${r*.6} 0 0Z`,base);
+      path(`M0 0C${-r*.15} ${r*.6} ${-r*.69} ${r*.67} ${-r*.31} ${r}Q0 ${r*.85} ${r*.31} ${r}C${r*.69} ${r*.67} ${r*.15} ${r*.6} 0 0Z`,petals.base);
       oval(0,r*.46,r*.1,r*.18,wash(42,81,65));
     }
     if (kind==='hibiscus') {path(`M0 0L${r*.36} ${-r}`);oval(r*.36,-r,2,2,wash(44,80,54));}
@@ -128,10 +128,12 @@ export function paintBotanical(ctx,shape,t,colors,seedHead,pendants) {
     if (round) path(`M0 0q3 -3 4 0q0 6 -8 2`);
   }
   function cluster(stem,r) {
-    for (const f of stem.florets) {
-      const d=f.offset*r;
-      at(Math.cos(f.angle)*d,Math.sin(f.angle)*d,f.angle,f.scale,()=>blossom(stem,r*(tree ? .58 : .33)));
-    }
+    const heads=stem.florets.map(f=>({x:Math.cos(f.angle)*f.offset*r,y:Math.sin(f.angle)*f.offset*r,f}));
+    // Paint the stalks first so they never run across the front petals.
+    ctx.save();ctx.lineWidth=1.2;
+    for (const {x,y} of heads) path(`M0 0L${x} ${y}`);
+    ctx.restore();
+    for (const {x,y,f} of heads) at(x,y,f.angle,f.scale,()=>blossom(stem,r*(tree ? .58 : .33)));
   }
   function spray(stem,open) {
     const lily=kind==='lily';
@@ -152,10 +154,10 @@ export function paintBotanical(ctx,shape,t,colors,seedHead,pendants) {
       path(`M${x} ${y}q${side*6} -2 ${side*7} 5`);
       suspend(x+side*7,y+5,lily?0:-side*.61,size,lily?12:18,()=>{
         ctx.lineWidth=1.7;ctx.strokeStyle=ink;
-        if (lily) path('M0 0C-6 0 -4 6 -7 10L-3 9L0 12L3 9L7 10C4 6 6 0 0 0Z',base);
+        if (lily) path('M0 0C-6 0 -4 6 -7 10L-3 9L0 12L3 9L7 10C4 6 6 0 0 0Z',petals.base);
         else {
-          path('M-7 15Q-6 -2 0 0Q6 -2 7 15Q0 21 -7 15Z',tip);
-          oval(0,14,7,4,base);ctx.lineWidth=1;
+          path('M-7 15Q-6 -2 0 0Q6 -2 7 15Q0 21 -7 15Z',petals.tip);
+          oval(0,14,7,4,petals.base);ctx.lineWidth=1;
           for (const x of [-3,0,3]) oval(x,14+x%2,.6,.6,ink);
         }
       });
@@ -216,7 +218,8 @@ export function paintBotanical(ctx,shape,t,colors,seedHead,pendants) {
       oval(x*.46,-h*.46,14,Math.hypot(x,h)*.49,leaf,Math.atan2(x,h));
       oval(x,-h,13,19,leaf,tilt);
       for (const p of stem.whorls[0]) oval(x+7*Math.sin(p.angle),-h+12*Math.cos(p.angle),.6,.6,green);
-      if (open) at(x,-h-20,tilt,open,()=>blossom(stem,9));continue;
+      if (open) at(x+18*Math.sin(tilt),-h-18*Math.cos(tilt),tilt,open,()=>blossom(stem,9));
+      continue;
     }
     const root=x*.24, control=x*.48+stem.bend;
     path(`M${root} 0Q${control} ${-h/2} ${x} ${-h}`);

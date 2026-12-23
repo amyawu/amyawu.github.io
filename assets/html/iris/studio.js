@@ -81,6 +81,7 @@ export function drawFibre(canvas,bed,color,preview=false,cutting=false) {
   }
   const leafColor=color?'#b4c59e':'white';
   const stems=cutting?1:fibreStems(bed);
+  const petal=bed.traits?.petals && color ? `color-mix(in srgb, ${blend(bed.traits.petals)} ${color*100}%, white)` : null;
   canvas.dataset.stems=stems;
   for (let i=0;i<stems;i++) {
     const side=stems===1?0:2*i/(stems-1)-1;
@@ -93,11 +94,12 @@ export function drawFibre(canvas,bed,color,preview=false,cutting=false) {
     path('M0 12Q-21 10 -23 -7Q-4 -6 0 12M0 12Q19 7 21 -10Q4 -7 0 12',leafColor);
     if (t>.45) {
       const open=(t-.45)/.55;c.scale(open,open);
+
       if (bed.study==='reed') {
-        for (let i=-6;i<=6;i++) {c.save();c.rotate(i*.25);path(`M0 0Q-4 -15 0 ${-20-Math.abs(i%3)*4}Q4 -14 0 0`,leafColor);c.restore();}
+        for (let i=-6;i<=6;i++) {c.save();c.rotate(i*.25);path(`M0 0Q-4 -15 0 ${-20-Math.abs(i%3)*4}Q4 -14 0 0`,petal??leafColor);c.restore();}
       } else if (bed.study==='flax') {
-        for (let i=0;i<5;i++) {c.rotate(Math.PI*2/5);path('M0 0C-23 -24 23 -24 0 0Z',color?'#a1b7df':'white');}
-      } else path('M0 4C-24 8 -26 -13 -13 -13C-14 -31 13 -30 13 -13C30 -8 19 9 0 4ZM0 4Q-7 -7 -13 -13M0 4Q5 -9 13 -13',color?'#fff5df':'white');
+        for (let i=0;i<5;i++) {c.rotate(Math.PI*2/5);path('M0 0C-23 -24 23 -24 0 0Z',petal??(color?'#a1b7df':'white'));}
+      } else path('M0 4C-24 8 -26 -13 -13 -13C-14 -31 13 -30 13 -13C30 -8 19 9 0 4ZM0 4Q-7 -7 -13 -13M0 4Q5 -9 13 -13',petal??(color?'#fff5df':'white'));
     }
     c.restore();
   }

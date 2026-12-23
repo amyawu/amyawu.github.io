@@ -6,7 +6,8 @@ import {atlas} from './atlas.js';
 import {stage,bloom,bloomColor,bloomHours,hour,care,condition,ready,canWater,water,localDay} from './growth.js';
 import {cottage,washedFlower} from './cottage.js';
 import {drawStudy as paintStudy,pressedPalette,studyGenes,regionalThumbnail} from './sketch-growth.js';
-import {regional,regionalByKey,isRegional,isWorld,regionalGroups,setRegionalArea} from './regional.js';
+import {laboratory} from './laboratory.js';
+import {regional,regionalByKey,isRegional,isWorld,isHybrid,regionalGroups,setRegionalArea} from './regional.js';
 import {speciesStudy,worldShelf} from './study-browser.js';
 import {register,archive,herbarium,pressPetal,petalRange,plantLabel} from './herbarium.js';
 import {fibreFor,fibreStems,drawFibre,fibreThumbnail,harvestFibre} from './studio.js';
@@ -236,7 +237,9 @@ function growing(b) {
     return `<svg viewBox="0 0 200 140" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M46 120Q104 111 155 120M66 123L93 122M114 123L132 124${remains}"/></svg>`;
   }
   const n = stage(b);
-  if (b.study) return `<canvas class="study-plant" width="392" height="280" role="img" aria-label="${isRegional(b.study)?'Regional garden study':'Plant grown from your sketch'}"></canvas>`;
+  const host=b.traits?.host;
+  if (host?.i!==undefined && n===2) return washedFlower(host.i,bloomColor(state,b),host.region,b.traits.petals);
+  if (b.study && host?.i===undefined) return `<canvas class="study-plant" width="392" height="280" role="img" aria-label="${isHybrid(b.study)?'Laboratory hybrid':isRegional(b.study)?'Regional garden study':'Plant grown from your sketch'}"></canvas>`;
   if (n === 2) return washedFlower(b.i,bloomColor(state,b),b.region);
   return `<svg viewBox="0 0 200 140" stroke="currentColor" stroke-width="1.2" fill="none"><path d="M56 120 Q97 113 148 119 M72 123 Q92 120 127 123 M96 118 Q104 90 98 74 C79 75 67 65 59 49 Q89 49 98 74 Q110 53 140 55 Q127 75 98 74 M97 74 L72 57 M99 74 L130 59 ${n?'M98 75 Q88 50 102 25 Q123 13 133 18 Q126 31 102 25 M94 48 Q59 52 55 19 Q86 23 94 48 M63 27 L94 48 M95 56 Q107 32 150 32 Q139 55 95 56 M96 55 L140 37':''}"/></svg>`;
 }
@@ -263,6 +266,7 @@ function geneClipboard(sheet,bed,name,record) {
     line('Lineage',`Gen ${record.generation}${record.parent?` · from #${record.parent}`:''}`);
     line('Bloom time',`${report.bloomHours} h unboosted`);
     if (fibre) line('Stems / petals',genes.stems);
+    else if (genes.petals) line('Petal pigments',genes.petals.join(' × '));
     else if (bed.study) {
       line('Stem height',`${genes.height.toFixed(1)} drawing units`);
       line('Lean / bend',`${genes.lean.toFixed(1)} / ${genes.bend.toFixed(1)}`);
@@ -367,15 +371,15 @@ function plot(index) {
     dialog(`<p class="label">Plot ${index+1}</p><h2>Plant a seed</h2><p>Each planting uses one seed.</p><div class="row">${seeds.map(i => `<button data-seed="${i}">${fictionalName(plants[i].name)} × ${state.entries[i].seeds}</button>`).join('') || (regionalStock || drafts.length?'':'<a class="button primary" href="#wander">Find seeds</a>')}</div>`);
     regionalSeeds(index);
     if (moonSeed(state).available || state.moonDraft) content.append(moonSketchLink(index));
-    const studies=state.studies?.filter(item=>(item.thumbnail || fibreFor(item.id)) && !isRegional(item.id) && studySeeds(item)) || [];
+    const studies=state.studies?.filter(item=>(item.thumbnail || fibreFor(item.id) || isHybrid(item.id)) && !isRegional(item.id) && studySeeds(item)) || [];
     if (studies.length) {
       if (!seeds.length) content.querySelector('.row').replaceChildren();
       for (const study of studies) {
         const button=document.createElement('button');
         const fibre=fibreFor(study.id);
-        const label=fibre?fictionalName(study.name)+' · '+fibre.cloth:isOriginal(study.id)?fictionalName(study.name):'✎ '+study.name;
+        const label=fibre?fictionalName(study.name)+' · '+fibre.cloth:isOriginal(study.id)||isHybrid(study.id)?fictionalName(study.name):'✎ '+study.name;
         button.textContent=`${label} × ${studySeeds(study)}`;
-        button.onclick=()=>{if (plantStudy(study,index,fibre?fibreThumbnail:undefined)) {modal.close();garden();}};
+        button.onclick=()=>{if (plantStudy(study,index,fibre?fibreThumbnail:isHybrid(study.id)?regionalThumbnail:undefined)) {modal.close();garden();}};
         content.querySelector('.row').append(button);
       }
     }
@@ -421,7 +425,7 @@ function plot(index) {
   const regionalPlant=regionalByKey.get(b.study);
   const fibre=fibreFor(b.study);
   const original=isOriginal(b.study);
-  const sketchLink=original?`<a class="button" href="./sketch.html?original=${study.id}">View Pandora’s sketch</a>`:study && !isRegional(study.id) && !fibre?`<a class="button" href="./sketch.html?flora=${study.id}">Open sketch</a>`:'';
+  const sketchLink=isHybrid(b.study)?'<a class="button" href="#laboratory">Experiment records</a>':original?`<a class="button" href="./sketch.html?original=${study.id}">View Pandora’s sketch</a>`:study && !isRegional(study.id) && !fibre?`<a class="button" href="./sketch.html?flora=${study.id}">Open sketch</a>`:'';
   const actions=study ? sketchLink : (grown ? `<button id="keep">Keep in herbarium</button>` : '')+sketch(b.i);
   const canPress=()=>!fibre && !b.pressed && bloomColor(state,b)>0;
   const [minPetals,maxPetals]=petalRange(b,state);
@@ -459,7 +463,7 @@ function plot(index) {
     const latin=document.createElement('i');latin.textContent=study.latin;
     content.querySelector('h2').after(latin);
   }
-  if (study && !fibre && !original) {
+  if (study && !fibre && !original && !isHybrid(study.id)) {
     const note=document.createElement('details');
     const summary=document.createElement('summary');
     summary.textContent=regionalPlant?'Plant study':isWorld(study.id)?'World flora · sources':'Field sketch · sources';
@@ -494,7 +498,9 @@ function plot(index) {
     const show=preview.getAttribute('aria-pressed')==='false';
     preview.setAttribute('aria-pressed',String(show));
     preview.textContent=show?'Show current growth':'Preview bloom';
-    if (study) drawStudy(canvas,b,color,show);
+    const host=b.traits?.host;
+    if (host?.i!==undefined) content.firstElementChild.outerHTML=show?washedFlower(host.i,1,host.region,b.traits.petals):growing(b);
+    else if (study) drawStudy(canvas,b,color,show);
     else content.firstElementChild.outerHTML=show?washedFlower(b.i,1,b.region):growing(b);
   };
   if (watering) $('#water').onclick=()=>{
@@ -591,7 +597,7 @@ function garden() {
   for (const item of state.studies||[]) {
     const count=studySeeds(item);
     total+=count;
-    if (count) stock.push(`${fibreFor(item.id)||isOriginal(item.id)?fictionalName(item.name):item.name} × ${count}`);
+    if (count) stock.push(`${fibreFor(item.id)||isOriginal(item.id)||isHybrid(item.id)?fictionalName(item.name):item.name} × ${count}`);
   }
   const open=state.beds.includes(null);
   const hint=!open?'Choose a plant to care for it.':total?'Select + to plant a seed.':moonSeed(state).available?'Select + to draw your own plant.':'Find seeds in Wander or come back Monday.';
@@ -766,6 +772,7 @@ function settings() {
   };
 }
 const views = {home,wander,garden,journal,settings,
+  laboratory:()=>laboratory(page,dialog,growing,drawStudy),
   cottage:()=>cottage(page,dialog,notify)
 };
 const keys = new Set();
@@ -778,7 +785,7 @@ function render() {
   if (day!==state.day || expired.length) {state.day=day;state.claimed=[];save();}
   route = location.hash==='#walk' ? 'wander' : location.hash.slice(1);
   if (!Object.hasOwn(views,route)) route='home';
-  document.title = screens[route] ? `${screens[route]} · IRIS` : title;
+  document.title = route==='laboratory' ? 'Laboratory · IRIS' : screens[route] ? `${screens[route]} · IRIS` : title;
   document.querySelectorAll('nav a').forEach(a => a.toggleAttribute('aria-current',a.hash===`#${route}`));
   document.body.dataset.screen = route;
   page.className = route==='wander'?'map':'';
@@ -791,7 +798,7 @@ window.onhashchange = render;
 window.addEventListener('garden-growth',()=>{
   if (route==='garden') refreshBeds();
 });
-window.addEventListener('garden-return',()=>{if (route==='garden' || route==='cottage') render();});
+window.addEventListener('garden-return',()=>{if (route==='garden' || route==='cottage' || route==='laboratory') render();});
 window.onpagehide = () => {if (map?.position) {state.position=map.position();save();}};
 window.onpageshow = e => {if (e.persisted) render();};
 function back() {

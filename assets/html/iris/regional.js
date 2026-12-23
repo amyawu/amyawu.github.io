@@ -152,6 +152,7 @@ let area;
 export const regionalArea=()=>area && {...area};
 export const isWorld=id=>typeof id==='string' && id.startsWith('gbif:');
 export const isRegional=id=>regionalByKey.has(id) || isWorld(id);
+export const isHybrid=id=>typeof id==='string' && /^hybrid:[1-9]\d{0,8}$/.test(id);
 // The rounded search centre is too coarse to establish a visit. Use the
 // original fix once, keeping only matching catalogue IDs until it expires.
 let nearbyKeys=new Set(), checkedAt=0;
@@ -192,6 +193,9 @@ const genera={
   vine:'vitis clematis hedera lathyrus passiflora ipomoea convolvulus parthenocissus wisteria',
   tree:'acer quercus ulmus ficus carpinus pinus juniperus betula fagus malus gleditsia celtis liquidambar populus'
 };
+const hybridForms=new Set(['flower',...Object.keys(genera),...names.values()]);
+hybridForms.delete('fern');
+export const canInherit=kind=>hybridForms.has(kind);
 for (const [key,list] of Object.entries(genera)) for (const genus of list.split(' ')) names.set(genus,key);
 export function growthForm(name) {
   const text=name.trim().toLowerCase();

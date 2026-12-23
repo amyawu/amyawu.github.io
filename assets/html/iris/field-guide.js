@@ -7,7 +7,7 @@ import {icon} from './illustrations.js';
 import {resting,gather} from './forage.js';
 import {fibreFor} from './studio.js';
 import {state, save, studySeeds, regrowOriginal} from './save.js';
-import {isWorld,regionalByKey,nearbyTraditions} from './regional.js';
+import {isWorld,isHybrid,regionalByKey,nearbyTraditions} from './regional.js';
 import {speciesStudy} from './study-browser.js';
 import {regionalThumbnail} from './sketch-growth.js';
 
@@ -203,6 +203,12 @@ export function bookmarks(root) {
   if (materials.length) {
     const section=shelf('✦ Fantasy · fibre plants','folklore');
     for (const item of materials) add(section,'p',`${fictionalName(item.name)} · ${fibreFor(item.id).cloth} · Seeds ${item.seeds}`);
+  }
+  const hybrids=studies.filter(item=>isHybrid(item.id));
+  if (hybrids.length) {
+    const section=shelf('✦ Laboratory hybrids','folklore');
+    for (const item of hybrids) add(section,'p',`${fictionalName(item.name)} · Seeds ${item.seeds}`);
+    add(section,'a','Experiment records').href='#laboratory';
   }
   const originals=studies.filter(item=>isOriginal(item.id));
   if (originals.length) {

@@ -297,7 +297,7 @@ export function lanternPath(plant,anchor,angle,bend) {
 // The ink plates use absolute M/L/Q/C coordinate pairs. Bind once, always
 // deform from the original coordinates, and restore the exact path at rest.
 export function inkWarp(group) {
-  const layers=[...group.querySelectorAll(':scope > path')].map(bindPath);
+  const layers=[...group.querySelectorAll(':scope > path, :scope > g[data-ink="petals"] > path')].map(bindPath);
   return warp=>{for (const layer of layers) layer(warp);};
 }
 

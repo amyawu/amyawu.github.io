@@ -103,7 +103,38 @@ main>.rooms {margin:14px auto 10px}
 .cottage-plans .glyph {margin:0 8px 0 4px}
 .cottage-plans ul {margin:0 0 14px;padding-left:44px;font-size:16px;line-height:1.7}
 .rooms button,.cottage-tools button {padding-inline:6px}
-.cottage-tools [data-surprise] {grid-column:1/-1;justify-self:center;padding-inline:17px}
+.cottage-tools [data-surprise],.cottage-tools .lab-link {grid-column:1/-1;justify-self:center;padding-inline:17px}
+.laboratory {max-width:520px;margin:auto;text-align:center;overflow-wrap:anywhere}
+.laboratory h1 {font-size:clamp(32px,8vw,46px);margin:0}
+.lab-table,.lab-plots {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.lab-table {position:relative;margin:8px 0 16px}
+.lab-table button,.lab-plots button {background:transparent;border:1px solid transparent;border-radius:12px;padding:2px;font-size:clamp(14px,3.8vw,17px);line-height:1.2}
+.lab-table svg,.lab-soil {fill:none;stroke:currentColor;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round}
+.lab-table button svg {display:block;width:100%;margin-bottom:16px}
+.lab-table .bench {position:absolute;bottom:23px;width:100%;pointer-events:none}
+.lab-table button:disabled {opacity:1;color:var(--gray)}
+.lab-table button:enabled:hover,.lab-plots button:enabled:hover {border-color:var(--pale)}
+.lab-table [data-cross]:enabled span {text-decoration:underline;text-underline-offset:4px}
+.brew,.lab-flame {fill:var(--sample);fill-opacity:.65}
+[data-cross]:enabled .lab-flame {fill:#e9ab42;transform-origin:55px 87px;animation:lab-light 1.4s ease-in-out infinite alternate}
+@keyframes lab-light {to {transform:scale(.84,1.13) skewX(-1deg)}}
+.wells {display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+.wells button {padding:4px;font-size:16px}
+.wells button:before,.lab-slide div:before {content:'';display:inline-block;width:12px;height:12px;background:var(--sample);border:1px dotted;border-radius:50%;vertical-align:middle;margin-right:7px}
+.laboratory [role=status] {margin:8px 0;font-style:italic;font-size:16px}
+.lab-plots button {display:flex;flex-direction:column;align-items:center;padding-block:5px}
+.lab-plots :is(svg,canvas) {width:100%;height:auto;aspect-ratio:1.4;margin:0}
+.lab-plots button[aria-pressed=true] {border-color:var(--ink);background:var(--soft)}
+.lab-plots small {letter-spacing:0;margin-top:3px}
+.laboratory button:disabled {opacity:1;color:var(--gray)}
+.lab-plots button:disabled :is(svg,canvas) {color:var(--ink)}
+.lab-parents {overflow-wrap:anywhere}
+@media(max-width:350px) {.lab-table button {font-size:13px;padding-inline:0}}
+.laboratory .rule,.laboratory details {margin-top:14px}
+.laboratory details div {text-align:left;margin-top:6px}
+.laboratory details p {padding-left:12px}
+.lab-slide {display:flex;justify-content:space-evenly;margin:20px auto;gap:12px;overflow-wrap:anywhere}
+.lab-slide div:before {display:block;width:86px;height:86px;margin:0 auto 10px;background:radial-gradient(circle,var(--sample) 3px,transparent 4px) 0 0/17px 17px,radial-gradient(circle,var(--sample) 1px,transparent 3px) 0 0/11px 11px;border:3px double}
 
 /* The miniature is interactive only inside the decorating tray. */
 dialog:has(.craft) {width:min(540px,96vw);padding:28px 12px 12px;max-height:94svh}
