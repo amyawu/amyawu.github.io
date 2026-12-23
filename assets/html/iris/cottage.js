@@ -113,17 +113,18 @@ function cuttingLayers(i,path,petalsOnly=false) {
 
 function cuttingWash(b,path,garden=false) {
   const pattern=folklorePattern(b.region);
-  const [ink,pigment,motif]=pattern || washes[b.i];
+  const [outline,pigment,motif]=pattern || washes[b.i];
   const id=`wash-${++washId}`;
-
-  const tile=pattern?`<defs><pattern id="${id}" width="64" height="48" patternUnits="userSpaceOnUse"><path d="${motif}" stroke="${ink}" stroke-width="5" fill="none"/></pattern></defs>`:'';
-  const cross=b.traits?.petals;
-
-  const original=`color-mix(in srgb, ${pigment} 38%, var(--paper))`;
-  const tint=cross?blend(cross):original;
-  const leaf=b.i===4?tint:'color-mix(in srgb, #72a67a 34%, var(--paper))';
-
   const plant=plants[b.i];
+  const mixed=b.traits?.petals && blend(b.traits.petals);
+  const wash=colour=>`color-mix(in srgb, ${colour} 38%, var(--paper))`;
+  const original=wash(pigment);
+  // Tidecup's overlapping petals need opaque washes, including on the front cup.
+  const recolour=plant.petals && mixed && mixed!==pigment;
+  const ink=recolour?`color-mix(in srgb, ${mixed} 62%, black)`:outline;
+  const tint=plant.petals?wash(mixed||pigment):mixed||original;
+  const tile=pattern?`<defs><pattern id="${id}" width="64" height="48" patternUnits="userSpaceOnUse"><path d="${motif}" stroke="${ink}" stroke-width="5" fill="none"/></pattern></defs>`:'';
+  const leaf=b.i===4?tint:'color-mix(in srgb, #72a67a 34%, var(--paper))';
   if (plant.petals) {
     // Opaque front petals cover the hidden edges of the petals behind them.
     const petals=plant.petals.map(d=>`<path d="${d}"/>`).join('');
@@ -131,7 +132,7 @@ function cuttingWash(b,path,garden=false) {
       ${pattern?`<path d="${plant.petals.join(' ')}" fill="url(#${id})" stroke="none"/>`:''}
       <path data-ink="bloom" d="${plant.veins}" fill="none" stroke="${ink}"/>`;
   }
-  const layers=cuttingLayers(b.i,plant.fruit?path.replace(plant.fruit,''):path,!!cross);
+  const layers=cuttingLayers(b.i,plant.fruit?path.replace(plant.fruit,''):path,!!mixed);
   const line=(key,stroke,fill='none')=>layers[key]?`<path data-ink="${key}" d="${layers[key]}" stroke="${stroke}" fill="${fill}"/>`:'';
   if (plant.fruit) {
     if (!garden) return `${tile}<path data-ink="leaves" data-tint="${tint}" fill="${leaf}" stroke="none"/>${line('stem','#356344')}`;
